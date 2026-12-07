@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_avatar.html" import avatar with context %}
+{% block title %}Groups · {{ settings.app_name }}{% endblock %}
+{% macro people(selected, prefix) %}
+<fieldset class="who bare">
+  <legend class="vh">Members</legend>
+  {% for m in members %}
+  <label><input type="checkbox" name="user_ids" value="{{ m.id }}" {% if m.id in selected %}checked{% endif %}>
+    {{ avatar(m.color, m.initials, m.avatar) }}<span class="who-text">{{ m.name }}{% if m.pending %}<small>not signed in yet</small>{% endif %}</span></label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+{% block main %}
+<h1>Groups</h1>
+<p class="muted">Groups are the people who usually watch together, like the main group, or two of you on a side show.
+  Pick a group on the dashboard to rank for those people, or when you start watching something.{% if not user.is_admin %} The admin sets them up.{% endif %}</p>
+
+<ul class="grouplist">
+  {% for g in groups %}
+  <li class="card">
+    {% if user.is_admin %}
+    <details>
+      <summary class="row spread">
+        <span><strong>{{ g.name }}</strong>
+          <span class="faces">{% for m in members if m.id in g.members %}{{ avatar(m.color, m.initials, m.avatar, 'sm', m.name) }}{% endfor %}</span></span>
+        <span class="muted small">Edit</span>
+      </summary>
+      <form method="post" action="/groups/{{ g.id }}" class="stack mt">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="gn{{ g.id }}">Name</label>
+        <input type="text" id="gn{{ g.id }}" name="name" value="{{ g.name }}" maxlength="60" required>
+        {{ people(g.members, g.id) }}
+        <div class="row">
+          <button class="primary" type="submit">Save</button>
+          <button class="link danger" type="submit" formaction="/groups/{{ g.id }}/delete" data-confirm="Delete the group {{ g.name }}?">Delete group</button>
+        </div>
+      </form>
+    </details>
+    {% else %}
+    <div class="row spread"><strong>{{ g.name }}</strong>
+      <span class="faces">{% for m in members if m.id in g.members %}{{ avatar(m.color, m.initials, m.avatar, 'sm', m.name) }}{% endfor %}</span></div>
+    {% endif %}
+  </li>
+  {% else %}
+  <li class="muted">No groups yet.</li>
+  {% endfor %}
+</ul>
+
+{% if user.is_admin %}
+<section class="card stack mt" aria-labelledby="new-h">
+  <h2 id="new-h">New group</h2>
+  <form method="post" action="/groups" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="newname">Name</label>
+    <input type="text" id="newname" name="name" maxlength="60" required placeholder="e.g. Main group">
+    {{ people([user.id], 'new') }}
+    <div><button class="primary" type="submit">Make group</button></div>
+  </form>
+  <p class="muted small">Missing someone? {% if user.is_admin %}Add them under <a href="/admin">Admin → People</a> with their Seraph username, even before they sign in.{% else %}They show up here after their first sign-in, or the admin can add them ahead of time.{% endif %}</p>
+</section>
+{% endif %}
+{% endblock %}

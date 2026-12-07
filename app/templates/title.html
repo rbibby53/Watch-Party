@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_avatar.html" import avatar with context %}
+{% block title %}{{ t.title }} · {{ settings.app_name }}{% endblock %}
+{% block head %}<script src="/static/title.js?v={{ V }}" defer></script>{% endblock %}
+{% block main %}
+<article class="stack">
+  <div class="titlehead">
+    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w342') }}" alt="Poster for {{ t.title }}">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
+    <div>
+      {% if t.status == 'watching' %}<div class="live">Currently watching</div>{% endif %}
+      <h1>{{ t.title }}</h1>
+      <div class="meta">
+        <span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>
+        {% if t.year %}<span>{{ t.year }}</span>{% endif %}
+        {% if t.media_type == 'tv' and t.seasons %}<span>· {{ t.seasons }} season{{ '' if t.seasons == 1 else 's' }}</span>{% elif t.runtime %}<span>· {{ t.runtime|runtime }}</span>{% endif %}
+        {% if t.genres %}<span>· {{ t.genres }}</span>{% endif %}
+        {% if t.in_library %}<span class="tag lib">In Plex</span>{% endif %}
+      </div>
+      {% if t.overview %}<p>{{ t.overview }}</p>{% endif %}
+      <p class="muted small">Suggested by {{ t.added_by_name or 'someone' }} · {{ t.round_name }}</p>
+      <div class="row">
+        {% if t.plex_url %}<a class="btn" href="{{ t.plex_url }}" target="_blank" rel="noopener">Open in Plex</a>{% endif %}
+        {% if user.is_admin and settings.seerr_public_url and t.tmdb_id and not t.in_library %}
+        <a class="btn" href="{{ settings.seerr_public_url }}/{{ t.media_type }}/{{ t.tmdb_id }}" target="_blank" rel="noopener">Request in Seerr</a>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if t.round_status == 'collecting' %}
+  <p class="card muted">Suggested in {{ t.round_name }}, which is still collecting. {% if can_rate %}You can rate it already.{% else %}Ratings open once suggestions close; you can already mark it as being watched.{% endif %}</p>
+  {% endif %}
+  {% if t.status in ('listed', 'watching') %}
+  <section class="card" aria-labelledby="watch-h">
+    {% if t.status == 'watching' %}
+    <h2 id="watch-h">Watching now{% if group_name %} <span class="groupname">· {{ group_name }}</span>{% endif %}</h2>
+    <form method="post" action="/t/{{ t.id }}/progress" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="progress" class="vh">Where you're up to</label>
+      <input type="text" id="progress" name="progress" maxlength="60" value="{{ t.progress or '' }}"
+             placeholder="{{ 'Where are you up to? e.g. S1E4' if t.media_type == 'tv' else 'Where are you up to? e.g. 1h 10m' }}">
+      <button type="submit">Save</button>
+    </form>
+    <form method="post" action="/t/{{ t.id }}/finish" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="primary" type="submit"><svg aria-hidden="true" width="18" height="18"><use href="/static/icons.svg#check"></use></svg>We finished it</button>
+      <button class="link" type="submit" formaction="/t/{{ t.id }}/stop" data-confirm="Stop watching and put {{ t.title }} back on the list?">Stop watching</button>
+    </form>
+    {% else %}
+    <h2 id="watch-h">Start watching</h2>
+    <p class="muted small">Pick who's watching. It moves to Currently Watching on everyone's dashboard.</p>
+    {% endif %}
+    <form method="post" action="/t/{{ t.id }}/watch" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="row">
+        {% if groups %}<label for="grp">Group</label>
+        <select id="grp" name="group_id" class="auto" data-groups='{{ groups|tojson }}'>
+          <option value="">No group, just these people</option>
+          {% for g in groups %}<option value="{{ g.id }}" {% if g.id == group_id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+        </select>{% endif %}
+        {% if user.is_admin %}<a class="small" href="/groups">{{ 'Manage groups' if groups else 'Make a group' }}</a>{% endif %}
+      </div>
+      <fieldset class="who bare">
+        <legend class="vh">Who's watching</legend>
+        {% for m in members %}
+        <label><input type="checkbox" name="user_ids" value="{{ m.id }}" {% if m.id in preset %}checked{% endif %}>
+          {{ avatar(m.color, m.initials, m.avatar) }}<span class="who-text">{{ m.name }}{% if m.pending %}<small>not signed in yet</small>{% endif %}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% set waiters = members|selectattr("id", "in", needers)|list %}
+      {% if waiters %}<p class="flagnote need">Please wait for {% for m in waiters %}{{ m.name }}{{ ', ' if not loop.last }}{% endfor %}: they asked not to watch this without them.</p>{% endif %}
+      <div><button class="{{ '' if t.status == 'watching' else 'primary' }}" type="submit">
+        {% if t.status == 'watching' %}Update who's watching{% else %}<svg aria-hidden="true" width="18" height="18"><use href="/static/icons.svg#play"></use></svg>Start watching{% endif %}</button></div>
+    </form>
+  </section>
+  {% elif t.status == 'watched' %}
+  <p class="card">Watched{% if t.finished_at %} {{ t.finished_at|local }}{% endif %}{% if watching %} by
+    {% for m in members if m.id in watching %}{{ m.name }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}.</p>
+  {% elif t.status == 'archived' %}
+  <p class="card muted">Taken off the list.</p>
+  {% endif %}
+
+  {% if t.status == 'listed' %}
+  <section class="card" aria-labelledby="flag-h">
+    <h2 id="flag-h">If you can't be there</h2>
+    <form method="post" action="/t/{{ t.id }}/flag" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% set mine = flags.get(user.id) %}
+      <button type="submit" name="flag" value="{{ '' if mine == 'need' else 'need' }}" aria-pressed="{{ 'true' if mine == 'need' else 'false' }}" class="flagbtn">Wait for me</button>
+      <button type="submit" name="flag" value="{{ '' if mine == 'skip' else 'skip' }}" aria-pressed="{{ 'true' if mine == 'skip' else 'false' }}" class="flagbtn">Go ahead without me</button>
+    </form>
+    {% for m in members if flags.get(m.id) %}
+    {% if loop.first %}<ul class="flaglist">{% endif %}
+      <li>{{ avatar(m.color, m.initials, m.avatar) }}{{ m.name }}: <span class="flagtag {{ flags[m.id] }}">{{ 'wait for me' if flags[m.id] == 'need' else 'go ahead without me' }}</span></li>
+    {% if loop.last %}</ul>{% endif %}
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if can_rate %}
+  <section class="card" aria-labelledby="ratings-h">
+    <div class="row spread"><h2 id="ratings-h">Ratings</h2>{% if avg is not none %}<span class="muted">average <b>{{ avg }}</b></span>{% endif %}</div>
+    {% for m in members %}
+    <div class="rating-row">
+      {{ avatar(m.color, m.initials, m.avatar) }}
+      <span>{{ m.name }}</span>
+      {% if m.id in ratings %}<span class="bar" aria-hidden="true"><i class="w{{ ratings[m.id] }}"></i></span><b>{{ ratings[m.id] }}/10</b>
+      {% else %}<b class="muted">not rated</b>{% endif %}
+    </div>
+    {% endfor %}
+    <form method="post" action="/t/{{ t.id }}/rate" class="row mt">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="my">Your rating</label>
+      <select id="my" name="score" data-autosubmit class="auto">
+        {% if user.id not in ratings %}<option value="" selected disabled>Pick…</option>{% endif %}
+        {% for n in range(10, 0, -1) %}<option value="{{ n }}" {% if ratings.get(user.id) == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit">Save</button></noscript>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if user.is_admin %}
+  <section class="card" aria-labelledby="admin-h">
+    <h2 id="admin-h">Admin</h2>
+    <div class="row">
+      {% if t.status in ('watched', 'archived') %}
+      <form method="post" action="/t/{{ t.id }}/relist"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Put back on the list</button></form>
+      {% elif t.round_status == 'ranking' %}
+      <form method="post" action="/t/{{ t.id }}/archive" data-confirm="Take {{ t.title }} off the list? Ratings are kept."><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Take off the list</button></form>
+      {% endif %}
+      <form method="post" action="/titles/{{ t.id }}/remove" data-confirm="Delete {{ t.title }} and everyone's ratings for it?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Delete</button></form>
+    </div>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Suggest · {{ settings.app_name }}{% endblock %}
+{% block head %}<script src="/static/collect.js?v={{ V }}" defer></script>{% endblock %}
+{% block main %}
+{% if round %}
+<div class="section">
+  <div>
+    <h1>Suggest something to watch</h1>
+    <p class="muted">{{ round.name }} is open. Add as many shows and movies as you like; {% if rank_early %}everyone can rank them right away on the Rank page.{% else %}everyone ranks them after the admin clicks Done.{% endif %}</p>
+  </div>
+</div>
+{% if user.is_admin %}
+<form class="banner" method="post" action="/admin/round/done" data-confirm="Close suggestions and open ranking for everyone?">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div><strong>Everyone done suggesting?</strong> <span class="muted">This locks {{ round.name }} and opens ranking ({{ noms|length }} title{{ '' if noms|length == 1 else 's' }}).</span></div>
+  <button class="primary" type="submit" {% if not noms %}disabled{% endif %}>{{ 'Done, close suggestions' if rank_early else 'Done, start ranking' }}</button>
+</form>
+{% endif %}
+{% elif user.is_admin %}
+<div class="section"><div>
+  <h1>Add to the list</h1>
+  <p class="muted">No round is collecting, so anything you add goes straight onto the list for everyone to rank. To let everyone suggest again, open a new round.</p>
+</div></div>
+<form class="banner" method="post" action="/admin/round/new">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div><strong>Collect more suggestions from everyone?</strong></div>
+  <button class="primary" type="submit">Open a new round</button>
+</form>
+{% else %}
+<div class="empty card">
+  <svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>
+  <h1>Suggestions are closed</h1>
+  <p class="muted">{{ latest.name if latest else 'The last round' }} is being ranked. The admin opens a new round when it's time to collect more.</p>
+  <a class="btn primary" href="/rank">Go rank</a>
+</div>
+{% endif %}
+
+{% if round or user.is_admin %}
+<section class="card" aria-labelledby="search-h">
+  <h2 id="search-h" class="vh">Search</h2>
+  <form class="searchbar" id="search" role="search">
+    <label class="vh" for="q">Search movies and TV</label>
+    <input type="search" id="q" name="q" placeholder="Search movies and TV shows…" autocomplete="off" enterkeyhint="search" required minlength="2">
+    <button class="primary" type="submit">Search</button>
+  </form>
+  <p class="muted small" id="search-status" role="status"></p>
+  <div class="results" id="results"></div>
+  <details class="manual">
+    <summary>Can't find it? Add it by name</summary>
+    <form id="manual" class="row" autocomplete="off">
+      <label class="vh" for="m-title">Title</label>
+      <input type="text" id="m-title" placeholder="Title" required maxlength="200">
+      <label class="vh" for="m-year">Year</label>
+      <input type="text" id="m-year" placeholder="Year (optional)" inputmode="numeric" maxlength="4" pattern="[0-9]{4}">
+      <label class="vh" for="m-type">Type</label>
+      <select id="m-type"><option value="movie">Movie</option><option value="tv">TV show</option></select>
+      <button type="submit">Add</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+
+{% if round %}
+<div class="section"><h2>Suggested so far <span class="muted" id="noms-count">({{ noms|length }})</span></h2></div>
+<ul class="noms" id="noms" {% if not noms %}hidden{% endif %}>
+  {% for t in noms %}
+  <li class="nom">
+    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w92') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
+    <div>
+      <strong>{{ t.title }}</strong>
+      <div class="meta"><span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}{% if t.in_library %}<span class="tag lib">In Plex</span>{% endif %}</div>
+      <div class="meta">from {{ 'you' if t.added_by == user.id else (t.added_by_name or 'someone') }}</div>
+    </div>
+    {% if t.added_by == user.id or user.is_admin %}
+    <form method="post" action="/titles/{{ t.id }}/remove" data-confirm="Remove {{ t.title }}?">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="link danger" type="submit" aria-label="Remove {{ t.title }}">Remove</button>
+    </form>
+    {% else %}<span></span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if not noms %}<p class="muted" id="noms-empty">Nothing yet. Be the first.</p>{% endif %}
+{% endif %}
+{% endblock %}

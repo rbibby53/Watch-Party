@@ -1,0 +1,20 @@
+# Example: Watch Party behind a reverse proxy, with Authentik sign-in and Seerr search.
+services:
+  watch-party:
+    image: ghcr.io/rbibby53/watch-party:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      BASE_URL: "https://watch.example.com"
+      SECRET_KEY: ${SECRET_KEY:?openssl rand -hex 32}
+      TIMEZONE: "America/New_York"
+      OIDC_ISSUER: "https://auth.example.com/application/o/watch-party/"
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?}
+      OIDC_ALLOWED_GROUP: "Friends"        # who may sign in
+      OIDC_ADMIN_GROUP: "Watch Party Admins"
+      SEERR_URL: "http://seerr:5055"       # Seerr/Overseerr/Jellyseerr: search + posters + "in library"
+      SEERR_API_KEY: ${SEERR_API_KEY:-}
+    volumes:
+      - ./data:/data

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Rank · {{ settings.app_name }}{% endblock %}
+{% block head %}<script src="/static/rank.js?v={{ V }}" defer></script>{% endblock %}
+{% block main %}
+{% if items %}
+<script type="application/json" id="wp-items">{{ items | tojson }}</script>
+<div class="section">
+  <div>
+    <h1>How much do you want to watch it?</h1>
+    <p class="muted" id="rank-sub">1 = not for me, 10 = I'd watch it tonight. You can change any rating later.</p>
+  </div>
+</div>
+<div class="progress" aria-hidden="true"><i id="bar"></i></div>
+<section id="stage" aria-live="polite"></section>
+
+<div class="section"><h2>Your ratings</h2><span class="muted small" id="count"></span></div>
+<ul class="myratings" id="mine"></ul>
+{% else %}
+<div class="empty card">
+  <svg aria-hidden="true"><use href="/static/icons.svg#star"></use></svg>
+  <h1>Nothing to rank yet</h1>
+  {% if collecting and rank_early %}
+  <p class="muted">Nothing has been suggested yet. Titles show up here as soon as someone adds one.</p>
+  <a class="btn primary" href="/collect">Suggest titles</a>
+  {% elif collecting %}
+  <p class="muted">{{ collecting.name }} is still collecting suggestions. Ranking opens when {{ 'you click Done on the Suggest page' if user.is_admin else 'the admin clicks Done' }}.</p>
+  <a class="btn primary" href="/collect">Suggest titles</a>
+  {% else %}
+  <p class="muted">There's nothing on the list right now.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

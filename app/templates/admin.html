@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_avatar.html" import avatar with context %}
+{% block title %}Admin · {{ settings.app_name }}{% endblock %}
+{% block main %}
+<h1>Admin</h1>
+
+<section class="card stack" aria-labelledby="rounds-h">
+  <div class="row spread">
+    <h2 id="rounds-h">Rounds</h2>
+    {% if collecting %}
+    <form method="post" action="/admin/round/done" data-confirm="Close suggestions and open ranking for everyone?">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="primary" type="submit">{{ 'Done collecting, close suggestions' if rank_early else 'Done collecting, start ranking' }}</button>
+    </form>
+    {% else %}
+    <form method="post" action="/admin/round/new" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="vh" for="rname">Round name</label>
+      <input type="text" id="rname" name="name" placeholder="Name (optional)" maxlength="60" class="auto">
+      <button class="primary" type="submit">Open a new round</button>
+    </form>
+    {% endif %}
+  </div>
+  <form method="post" action="/admin/settings/rank-early" class="row spread setting">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><strong>Rank while suggestions are open</strong>
+      <div class="muted small">{% if rank_early %}On: new suggestions can be ranked right away and show on the dashboard. Done still closes the round to new suggestions.{% else %}Off: ranking starts when you click Done.{% endif %}</div></div>
+    <button type="submit" role="switch" aria-checked="{{ 'true' if rank_early else 'false' }}" class="{{ 'primary' if rank_early else '' }}">{{ 'On' if rank_early else 'Off' }}</button>
+  </form>
+  <p class="muted small">A round collects suggestions from everyone. When you click Done, its titles join the list and everyone ranks them. Earlier rounds stay on the list.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Round</th><th>Status</th><th>Titles</th><th>Opened</th></tr></thead>
+    <tbody>
+      {% for r in rounds %}
+      <tr><td>{{ r.name }}</td><td>{{ 'Collecting' if r.status == 'collecting' else 'Ranking since ' ~ (r.ranking_at|local) }}</td><td>{{ r.n }}</td><td>{{ r.created_at|local }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card stack mt" aria-labelledby="people-h">
+  <div class="row spread"><h2 id="people-h">People</h2><a class="btn" href="/groups">Groups</a></div>
+  <p class="muted small">Anyone in the {{ settings.oidc_allowed_group or 'allowed' }} group can sign in; they appear here after their first sign-in.
+    Admins come from {{ settings.oidc_admin_group or 'the admin group' }}. Hiding someone removes them from "Who's watching" until they sign in again.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Name</th><th>Rated</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+      {% for p in people %}
+      <tr>
+        <td><span class="row">{{ avatar(color_of(p.id), initials(p.display_name), gravatar(p.email)) }}{{ p.display_name }}{% if p.is_admin %} <span class="tag">admin</span>{% endif %}{% if not p.is_active %} <span class="tag">hidden</span>{% endif %}{% set pending = p.sub is none and not p.last_login %}{% if pending %} <span class="tag">not signed in yet</span>{% endif %}</span></td>
+        <td>{{ p.rated }} / {{ total }}</td>
+        <td>{{ p.last_login|local if p.last_login else 'never' }}</td>
+        <td>{% if p.id != user.id %}{% if pending %}<form method="post" action="/admin/users/{{ p.id }}/delete" data-confirm="Remove {{ p.display_name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger" type="submit">Remove</button></form>{% else %}<form method="post" action="/admin/users/{{ p.id }}/active"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link" type="submit">{{ 'Hide' if p.is_active else 'Show' }}</button></form>{% endif %}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/users" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <strong>Add someone before they sign in</strong>
+    <label class="vh" for="pname">Name</label><input type="text" id="pname" name="name" placeholder="Name" maxlength="80" required class="auto">
+    <label class="vh" for="puser">Seraph username</label><input type="text" id="puser" name="username" placeholder="Seraph username" maxlength="150" required class="auto" autocapitalize="none" spellcheck="false">
+    <button type="submit">Add</button>
+  </form>
+  <p class="muted small">Pre-made people can go into groups straight away. Their first sign-in links to them by Seraph username.</p>
+</section>
+
+<section class="card stack mt" aria-labelledby="backup-h">
+  <div class="row spread">
+    <h2 id="backup-h">Backups</h2>
+    <form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Back up now</button></form>
+  </div>
+  <p class="muted small">Automatic every day at {{ settings.backup_hour }}:00, keeping {{ settings.backup_keep }}.
+    {% if backups %}Latest: {{ backups|join(', ') }}{% else %}None yet.{% endif %}</p>
+</section>
+{% endblock %}

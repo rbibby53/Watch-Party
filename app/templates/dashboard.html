@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Up next · {{ settings.app_name }}{% endblock %}
+{% block head %}<script src="/static/dashboard.js?v={{ V }}" defer></script>{% endblock %}
+{% block main %}
+{% if collecting %}
+<div class="banner">
+  <div><strong>{{ collecting.name }} is collecting suggestions.</strong>
+    <span class="muted">{{ coll_count }} so far. {% if rank_early %}You can rank them as they come in.{% else %}Ranking opens when {% if user.is_admin %}you click Done{% else %}the admin clicks Done{% endif %}.{% endif %}</span></div>
+  <a class="btn primary" href="/collect">{% if user.is_admin %}Suggest or finish{% else %}Suggest titles{% endif %}</a>
+</div>
+{% endif %}
+{% if unrated %}
+<div class="banner">
+  <div><strong>{{ unrated }} title{{ '' if unrated == 1 else 's' }} waiting for your rating.</strong>
+    <span class="muted">The more you rate, the better the picks.</span></div>
+  <a class="btn primary" href="/rank">Rank now</a>
+</div>
+{% endif %}
+
+<h1 class="titlebar">What should we watch?</h1>
+<script type="application/json" id="wp-data">{{ data | tojson }}</script>
+
+<section id="now-section" hidden aria-labelledby="now-h">
+  <div class="section"><h2 id="now-h">Currently watching</h2></div>
+  <div class="now" id="now"></div>
+</section>
+
+{% if has_titles %}
+<section aria-labelledby="who-h">
+  <div class="section">
+    <h2 id="who-h">Who's watching?</h2>
+    <div class="row">
+      <button type="button" class="link" id="who-all">Everyone</button>
+      <button type="button" class="link" id="who-me">Just me</button>
+      <a class="small" href="/groups">Groups</a>
+    </div>
+  </div>
+  <div class="groups" id="groups" role="group" aria-label="Groups"></div>
+  <div class="chips" id="who" role="group" aria-label="People watching"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Type" id="type">
+      <button type="button" data-v="all" aria-pressed="true">All</button>
+      <button type="button" data-v="movie" aria-pressed="false">Movies</button>
+      <button type="button" data-v="tv" aria-pressed="false">TV</button>
+    </div>
+    <label class="vh" for="sort">Sort by</label>
+    <select id="sort">
+      <option value="group">Best for this group</option>
+      <option value="safe">Nobody hates it</option>
+      <option value="hype">Most excited</option>
+    </select>
+    <label class="toggle"><input type="checkbox" id="lib"> In Plex now</label>
+  </div>
+  <p class="muted small" id="explain"></p>
+  <ol class="list" id="list"></ol>
+  <div class="empty card" id="none" hidden><p>Nothing matches. Try another filter.</p></div>
+  <section id="waiting-section" hidden aria-labelledby="waiting-h">
+    <div class="section"><h2 id="waiting-h">Waiting for someone</h2></div>
+    <p class="muted small">Someone who isn't watching asked you to wait for them on these. Add them to "Who's watching?" to see these in the list.</p>
+    <ol class="list" id="waiting"></ol>
+  </section>
+</section>
+{% else %}
+<div class="empty card">
+  <svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>
+  <h1>Nothing to pick from yet</h1>
+  {% if collecting %}
+  <p class="muted">Everyone is still suggesting shows and movies. Add yours, then rank them once {{ 'you close' if user.is_admin else 'the admin closes' }} the round.</p>
+  <a class="btn primary" href="/collect">Suggest something</a>
+  {% else %}
+  <p class="muted">Start a new round to collect suggestions.</p>
+  {% if user.is_admin %}<a class="btn primary" href="/admin">Open a round</a>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

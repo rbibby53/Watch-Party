@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Dev sign-in · {{ settings.app_name }}{% endblock %}
+{% block main %}
+<div class="card stack">
+  <h1>Dev sign-in</h1>
+  <p class="muted">DEV_MODE is on, so sign-in is skipped. Never expose this instance.</p>
+  {% if users %}
+  <form method="post" action="/dev-login" class="row">
+    <label class="vh" for="u">Who are you?</label>
+    <select id="u" name="user_id" class="auto">{% for u in users %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}</select>
+    <button class="primary" type="submit">Sign in</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/dev-login" class="row">
+    <label class="vh" for="n">New person</label>
+    <input type="text" id="n" name="new_name" placeholder="New person's name" class="auto">
+    <button type="submit">Create &amp; sign in</button>
+  </form>
+</div>
+{% endblock %}

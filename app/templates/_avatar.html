@@ -1,0 +1,5 @@
+{# Avatar: coloured initials, with the person's Gravatar on top when they have one (d=blank = transparent
+   if not, so the initials show through). url comes from templating.gravatar(email). #}
+{% macro avatar(color, ini, url=none, size='sm', title=none) -%}
+<span class="avatar{{ ' ' ~ size if size }} {{ color }}"{% if title %} title="{{ title }}"{% else %} aria-hidden="true"{% endif %}>{{ ini }}{% if url %}<img src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</span>
+{%- endmacro %}
