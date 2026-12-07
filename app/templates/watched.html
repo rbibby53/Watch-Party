@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Watched · {{ settings.app_name }}{% endblock %}
+{% block main %}
+<h1>Watched &amp; removed</h1>
+{% set done = rows|selectattr('status', 'equalto', 'watched')|list %}
+{% set gone = rows|selectattr('status', 'equalto', 'archived')|list %}
+{% if not rows %}
+<div class="empty card">
+  <svg aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>
+  <p class="muted">Nothing finished yet. When you're done with something, open it and click "We finished it".</p>
+</div>
+{% endif %}
+{% if done %}
+<ol class="list">
+  {% for t in done %}
+  <li class="item">
+    <span class="pos">{{ loop.index }}</span>
+    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w185') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
+    <div>
+      <h3><a href="/t/{{ t.id }}">{{ t.title }}</a></h3>
+      <div class="meta"><span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}<span>· finished {{ t.finished_at|local }}</span></div>
+      {% if who.get(t.id) %}<div class="meta">{% if gnames.get(t.group_id) %}{{ gnames[t.group_id] }}: {% else %}with {% endif %}{{ who[t.id]|join(', ') }}</div>{% endif %}
+    </div>
+    <div class="big">{% if avg.get(t.id) %}<b>{{ avg[t.id] }}</b><span>avg want</span>{% endif %}</div>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% if gone %}
+<div class="section"><h2>Taken off the list</h2></div>
+<ul class="noms">
+  {% for t in gone %}
+  <li class="nom">
+    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w92') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
+    <div><a href="/t/{{ t.id }}"><strong>{{ t.title }}</strong></a><div class="meta">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}{% if t.year %} · {{ t.year }}{% endif %}</div></div>
+    <span></span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

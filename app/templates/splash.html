@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{# Shown to anyone not signed in (instead of a bare redirect) so link previews (iMessage, WhatsApp, Slack…) can read the
+   OG card from base.html. People are forwarded to sign-in at once; known preview bots get no refresh. No list data here. #}
+{% block title %}{{ settings.app_name }}{% endblock %}
+{% block head %}{% if not bot %}<meta http-equiv="refresh" content="0;url={{ login_url }}">{% endif %}{% endblock %}
+{% block main %}
+<div class="empty card splash">
+  <svg aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>
+  <h1>{{ settings.app_name }}</h1>
+  <p class="muted">Suggest shows and movies, rank them together, and see what everyone wants to watch.</p>
+  <a class="btn primary" href="{{ login_url }}">Sign in with Seraph</a>
+</div>
+{% endblock %}

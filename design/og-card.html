@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Source of app/static/og.png (1200x630 link-preview card). Rendered with headless Firefox:
+     firefox --headless --screenshot og.png --window-size=1200,630 file://…/og-card.html
+     Centered so square crops (WhatsApp, Android) still show the name. No real posters (copyright). -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    font-family: "Noto Sans", "DejaVu Sans", sans-serif; color: #f2eef8; position: relative;
+    background: radial-gradient(ellipse 70% 80% at 50% 45%, #2c2342 0%, #1a1626 55%, #110e18 100%);
+  }
+  .glow { position: absolute; left: 50%; top: 42%; width: 760px; height: 360px; transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgba(255,181,71,.22), rgba(255,181,71,0) 70%); }
+  .poster { position: absolute; width: 180px; height: 270px; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+    border: 2px solid rgba(255,255,255,.08); overflow: hidden; }
+  .poster::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,.55)); }
+  .p1 { left: -60px; top: 36px; transform: rotate(-12deg); background: linear-gradient(160deg, #5fb3d9, #2b4c8c 60%, #1a2346); }
+  .p2 { left: 46px; top: 318px; transform: rotate(-6deg); background: linear-gradient(160deg, #e68aa8, #8b3a6b 60%, #3a1834); }
+  .p3 { right: -60px; top: 30px; transform: rotate(11deg); background: linear-gradient(160deg, #7cc47f, #2f7a5a 60%, #143026); }
+  .p4 { right: 46px; top: 322px; transform: rotate(6deg); background: linear-gradient(160deg, #ffcf7a, #c4721e 60%, #4a2508); }
+  .chip { position: absolute; z-index: 2; bottom: 14px; right: 14px; background: #ffb547; color: #241a05; font-weight: 800;
+    font-size: 30px; padding: 4px 14px; border-radius: 999px; }
+  .p3 .chip { right: auto; left: 14px; }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 3; }
+  .logo { width: 120px; height: 120px; color: #ffb547; margin-bottom: 10px; filter: drop-shadow(0 6px 24px rgba(255,181,71,.35)); }
+  h1 { margin: 0; font-size: 104px; font-weight: 800; letter-spacing: -2px; line-height: 1; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  p { margin: 18px 0 0; font-size: 36px; color: #d9d1e8; font-weight: 500; text-shadow: 0 4px 20px rgba(0,0,0,.7); }
+  .scale { display: flex; gap: 10px; margin-top: 34px; }
+  .scale span { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; font-weight: 800;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: #cfc6e0; }
+  .scale span.on { background: #ffb547; color: #241a05; border-color: transparent; transform: translateY(-6px); box-shadow: 0 10px 24px rgba(255,181,71,.4); }
+  .faces { display: flex; margin-top: 30px; }
+  .faces i { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #1a1626; margin-left: -10px; display: grid; place-items: center;
+    font-style: normal; font-weight: 800; font-size: 15px; color: #16121f; }
+</style></head><body>
+  <div class="glow"></div>
+  <div class="poster p1"><span class="chip">9</span></div>
+  <div class="poster p2"><span class="chip">7</span></div>
+  <div class="poster p3"><span class="chip">10</span></div>
+  <div class="poster p4"><span class="chip">8</span></div>
+  <div class="center">
+    <svg class="logo" viewBox="0 0 32 32"><rect x="3" y="7" width="26" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 11.5v9l7.5-4.5z" fill="currentColor"/></svg>
+    <h1>Watch Party</h1>
+    <p>Suggest it. Rank it. Watch it together.</p>
+    <div class="scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span class="on">9</span><span>10</span></div>
+  </div>
+</body></html>
