@@ -35,8 +35,13 @@
       <a class="small" href="/groups">Groups</a>
     </div>
   </div>
-  <div class="groups" id="groups" role="group" aria-label="Groups"></div>
-  <div class="chips" id="who" role="group" aria-label="People watching"></div>
+  {# Phones: the groups and people fold behind one line ("Watching: Everyone"), so the ranked list is on the first
+     screen. dashboard.js fills the line and opens/closes the fold; on wide screens the fold is always open. #}
+  <button type="button" class="whosum" id="who-sum" aria-expanded="false" aria-controls="who-fold"></button>
+  <div class="whofold" id="who-fold">
+    <div class="groups" id="groups" role="group" aria-label="Groups"></div>
+    <div class="chips" id="who" role="group" aria-label="People watching"></div>
+  </div>
 
   <div class="controls">
     <div class="seg" role="group" aria-label="Type" id="type">

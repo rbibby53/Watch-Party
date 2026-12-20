@@ -88,6 +88,20 @@
       }, WP.avatar(m), m.id === D.me ? `${m.name} (you)` : m.name)));
   }
 
+  // The one-line summary phones show in place of the group and people chips.
+  function renderSummary() {
+    const btn = $("who-sum");
+    if (!btn) return;
+    const g = currentGroup(), here = D.members.filter((m) => present.has(m.id));
+    const label = g ? g.name
+      : here.length === D.members.length ? "Everyone"
+      : here.length === 1 ? (here[0].id === D.me ? "Just me" : here[0].name)
+      : here.length === 2 ? here.map((m) => m.name.split(" ")[0]).join(" and ")
+      : `${here[0].name.split(" ")[0]}, ${here[1].name.split(" ")[0]} and ${here.length - 2} more`;
+    btn.replaceChildren(h("span", { class: "whosum-k" }, "Watching"), h("span", { class: "whosum-v" }, label),
+      h("span", { class: "whosum-c", "aria-hidden": "true" }, btn.getAttribute("aria-expanded") === "true" ? "Done" : "Change"));
+  }
+
   function save() {
     WP.store.set("wp.present", [...present]);
     WP.store.set("wp.type", type);
@@ -134,6 +148,7 @@
   function render() {
     renderGroups();
     renderWho();
+    renderSummary();
     renderNow();
     const list = $("list");
     if (!list) return;
@@ -196,6 +211,12 @@
   document.querySelectorAll("#type button").forEach((b) => b.addEventListener("click", () => { type = b.dataset.v; save(); render(); }));
   $("sort")?.addEventListener("change", (e) => { sort = e.target.value; save(); render(); });
   $("lib")?.addEventListener("change", (e) => { libOnly = e.target.checked; save(); render(); });
+  $("who-sum")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget, open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(open));
+    $("who-fold").classList.toggle("is-open", open);
+    renderSummary();
+  });
   $("who-all")?.addEventListener("click", () => { present = new Set(D.members.map((m) => m.id)); save(); render(); });
   $("who-me")?.addEventListener("click", () => { present = new Set([D.me]); save(); render(); });
   render();
