@@ -31,3 +31,12 @@ def test_signed_out_pages_keep_the_name_at_the_top(app_env):
     r = c.get("/login")
     assert 'class="top plain"' in r.text and "Watch Party" in r.text
     assert "Sign out" not in r.text
+
+
+def test_empty_round_shows_one_prompt_not_two(app_env):
+    c = app_env
+    tok = signin(c, "Ryan")
+    home = c.get("/").text
+    assert "Nothing to pick from yet" in home and 'class="banner' not in home
+    c.post("/api/titles", json={"media_type": "movie", "title": "Early Bird"}, headers={"X-CSRF-Token": tok})
+    assert 'class="banner brief"' in c.get("/").text

@@ -9,11 +9,11 @@
     <div>
       {% if t.status == 'watching' %}<div class="live">Currently watching</div>{% endif %}
       <h1>{{ t.title }}</h1>
-      <div class="meta">
+      <div class="meta dots">
         <span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>
         {% if t.year %}<span>{{ t.year }}</span>{% endif %}
-        {% if t.media_type == 'tv' and t.seasons %}<span>· {{ t.seasons }} season{{ '' if t.seasons == 1 else 's' }}</span>{% elif t.runtime %}<span>· {{ t.runtime|runtime }}</span>{% endif %}
-        {% if t.genres %}<span>· {{ t.genres }}</span>{% endif %}
+        {% if t.media_type == 'tv' and t.seasons %}<span class="sep">{{ t.seasons }} season{{ '' if t.seasons == 1 else 's' }}</span>{% elif t.runtime %}<span class="sep">{{ t.runtime|runtime }}</span>{% endif %}
+        {% if t.genres %}<span class="sep">{{ t.genres }}</span>{% endif %}
         {% if t.in_library %}<span class="tag lib">In Plex</span>{% endif %}
       </div>
       {% if t.overview %}<p>{{ t.overview }}</p>{% endif %}
@@ -36,7 +36,7 @@
     <form method="post" action="/t/{{ t.id }}/progress" class="row">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label for="progress" class="vh">Where you're up to</label>
-      <input type="text" id="progress" name="progress" maxlength="60" value="{{ t.progress or '' }}"
+      <input type="text" id="progress" name="progress" maxlength="60" value="{{ t.progress or '' }}" autocomplete="off"
              placeholder="{{ 'Where are you up to? e.g. S1E4' if t.media_type == 'tv' else 'Where are you up to? e.g. 1h 10m' }}">
       <button type="submit">Save</button>
     </form>
@@ -47,7 +47,7 @@
     </form>
     {% else %}
     <h2 id="watch-h">Start watching</h2>
-    <p class="muted small">Pick who's watching. It moves to Currently Watching on everyone's dashboard.</p>
+    <p class="muted small">Pick who's watching. It moves to "Currently watching" on everyone's dashboard.</p>
     {% endif %}
     <form method="post" action="/t/{{ t.id }}/watch" class="stack">
       <input type="hidden" name="csrf" value="{{ csrf }}">

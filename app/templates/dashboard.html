@@ -2,15 +2,16 @@
 {% block title %}Up next · {{ settings.app_name }}{% endblock %}
 {% block head %}<script src="/static/dashboard.js?v={{ V }}" defer></script>{% endblock %}
 {% block main %}
-{% if collecting %}
-<div class="banner">
+{# With nothing suggested and nothing to pick from, the empty card below already says all of this. #}
+{% if collecting and (coll_count or has_titles) %}
+<div class="banner brief">
   <div><strong>{{ collecting.name }} is collecting suggestions.</strong>
     <span class="muted">{{ coll_count }} so far. {% if rank_early %}You can rank them as they come in.{% else %}Ranking opens when {% if user.is_admin %}you click Done{% else %}the admin clicks Done{% endif %}.{% endif %}</span></div>
   <a class="btn primary" href="/collect">{% if user.is_admin %}Suggest or finish{% else %}Suggest titles{% endif %}</a>
 </div>
 {% endif %}
 {% if unrated %}
-<div class="banner">
+<div class="banner brief">
   <div><strong>{{ unrated }} title{{ '' if unrated == 1 else 's' }} waiting for your rating.</strong>
     <span class="muted">The more you rate, the better the picks.</span></div>
   <a class="btn primary" href="/rank">Rank now</a>

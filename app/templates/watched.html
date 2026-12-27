@@ -15,10 +15,10 @@
   {% for t in done %}
   <li class="item">
     <span class="pos">{{ loop.index }}</span>
-    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w185') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
+    <a class="posterlink" href="/t/{{ t.id }}" tabindex="-1" aria-hidden="true">{% if t.poster %}<img class="poster" src="{{ t.poster|poster('w185') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}</a>
     <div>
       <h3><a href="/t/{{ t.id }}">{{ t.title }}</a></h3>
-      <div class="meta"><span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}<span>· finished {{ t.finished_at|local }}</span></div>
+      <div class="meta dots"><span class="tag">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}<span class="sep">finished {{ t.finished_at|local }}</span></div>
       {% if who.get(t.id) %}<div class="meta">{% if gnames.get(t.group_id) %}{{ gnames[t.group_id] }}: {% else %}with {% endif %}{{ who[t.id]|join(', ') }}</div>{% endif %}
     </div>
     <div class="big">{% if avg.get(t.id) %}<b>{{ avg[t.id] }}</b><span>avg want</span>{% endif %}</div>
@@ -31,8 +31,8 @@
 <ul class="noms">
   {% for t in gone %}
   <li class="nom">
-    {% if t.poster %}<img class="poster" src="{{ t.poster|poster('w92') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}
-    <div><a href="/t/{{ t.id }}"><strong>{{ t.title }}</strong></a><div class="meta">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}{% if t.year %} · {{ t.year }}{% endif %}</div></div>
+    <a class="posterlink" href="/t/{{ t.id }}" tabindex="-1" aria-hidden="true">{% if t.poster %}<img class="poster" src="{{ t.poster|poster('w92') }}" alt="" loading="lazy">{% else %}<div class="poster ph"><svg aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></div>{% endif %}</a>
+    <div><a href="/t/{{ t.id }}">{{ t.title }}</a><div class="meta">{{ 'TV' if t.media_type == 'tv' else 'Movie' }}{% if t.year %} · {{ t.year }}{% endif %}</div></div>
     <span></span>
   </li>
   {% endfor %}

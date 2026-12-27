@@ -16,7 +16,7 @@
     <form method="post" action="/admin/round/new" class="row">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="vh" for="rname">Round name</label>
-      <input type="text" id="rname" name="name" placeholder="Name (optional)" maxlength="60" class="auto">
+      <input type="text" id="rname" name="name" placeholder="Name (optional)" maxlength="60" class="auto" autocomplete="off">
       <button class="primary" type="submit">Open a new round</button>
     </form>
     {% endif %}
@@ -32,7 +32,7 @@
     <thead><tr><th>Round</th><th>Status</th><th>Titles</th><th>Opened</th></tr></thead>
     <tbody>
       {% for r in rounds %}
-      <tr><td>{{ r.name }}</td><td>{{ 'Collecting' if r.status == 'collecting' else 'Ranking since ' ~ (r.ranking_at|local) }}</td><td>{{ r.n }}</td><td>{{ r.created_at|local }}</td></tr>
+      <tr><td>{{ r.name }}</td><td>{{ 'Collecting' if r.status == 'collecting' else 'Ranking since ' ~ (r.ranking_at|local) }}</td><td>{{ r.n }}</td><td class="nowrap">{{ r.created_at|local }}</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
@@ -43,23 +43,23 @@
   <p class="muted small">Anyone in the {{ settings.oidc_allowed_group or 'allowed' }} group can sign in; they appear here after their first sign-in.
     Admins come from {{ settings.oidc_admin_group or 'the admin group' }}. Hiding someone removes them from "Who's watching" until they sign in again.</p>
   <div class="tablewrap"><table>
-    <thead><tr><th>Name</th><th>Rated</th><th>Last sign-in</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Rated</th><th class="wide-only">Last sign-in</th><th><span class="vh">Actions</span></th></tr></thead>
     <tbody>
       {% for p in people %}
       <tr>
-        <td><span class="row">{{ avatar(color_of(p.id), initials(p.display_name), gravatar(p.email)) }}{{ p.display_name }}{% if p.is_admin %} <span class="tag">admin</span>{% endif %}{% if not p.is_active %} <span class="tag">hidden</span>{% endif %}{% set pending = p.sub is none and not p.last_login %}{% if pending %} <span class="tag">not signed in yet</span>{% endif %}</span></td>
-        <td>{{ p.rated }} / {{ total }}</td>
-        <td>{{ p.last_login|local if p.last_login else 'never' }}</td>
+        <td><span class="person">{{ avatar(color_of(p.id), initials(p.display_name), gravatar(p.email)) }}<span>{{ p.display_name }}{% if p.is_admin %} <span class="tag">admin</span>{% endif %}{% if not p.is_active %} <span class="tag">hidden</span>{% endif %}{% set pending = p.sub is none and not p.last_login %}{% if pending %} <span class="tag">not signed in yet</span>{% endif %}{% if p.last_login %}<small class="phone-only muted">last sign-in {{ p.last_login|local }}</small>{% endif %}</span></span></td>
+        <td class="nowrap">{{ p.rated }} / {{ total }}</td>
+        <td class="nowrap wide-only">{{ p.last_login|local if p.last_login else 'never' }}</td>
         <td>{% if p.id != user.id %}{% if pending %}<form method="post" action="/admin/users/{{ p.id }}/delete" data-confirm="Remove {{ p.display_name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger" type="submit">Remove</button></form>{% else %}<form method="post" action="/admin/users/{{ p.id }}/active"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link" type="submit">{{ 'Hide' if p.is_active else 'Show' }}</button></form>{% endif %}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table></div>
-  <form method="post" action="/admin/users" class="row">
+  <h3 id="addp-h">Add someone before they sign in</h3>
+  <form method="post" action="/admin/users" class="row" aria-labelledby="addp-h">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <strong>Add someone before they sign in</strong>
     <label class="vh" for="pname">Name</label><input type="text" id="pname" name="name" placeholder="Name" maxlength="80" required class="auto">
-    <label class="vh" for="puser">Seraph username</label><input type="text" id="puser" name="username" placeholder="Seraph username" maxlength="150" required class="auto" autocapitalize="none" spellcheck="false">
+    <label class="vh" for="puser">Seraph username</label><input type="text" id="puser" name="username" placeholder="Seraph username" maxlength="150" required class="auto" autocapitalize="none" autocorrect="off" spellcheck="false">
     <button type="submit">Add</button>
   </form>
   <p class="muted small">Pre-made people can go into groups straight away. Their first sign-in links to them by Seraph username.</p>
@@ -70,7 +70,7 @@
     <h2 id="backup-h">Backups</h2>
     <form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Back up now</button></form>
   </div>
-  <p class="muted small">Automatic every day at {{ settings.backup_hour }}:00, keeping {{ settings.backup_keep }}.
+  <p class="muted small">{% if settings.backup_keep > 0 %}Automatic every day at {{ '%02d'|format(settings.backup_hour) }}:00, keeping the newest {{ settings.backup_keep }}.{% else %}Automatic backups are off (BACKUP_KEEP is 0).{% endif %}
     {% if backups %}Latest: {{ backups|join(', ') }}{% else %}None yet.{% endif %}</p>
 </section>
 {% endblock %}
