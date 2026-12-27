@@ -108,6 +108,10 @@ document.addEventListener("submit", (e) => {
   const msg = (btn && btn.dataset.confirm) || e.target.dataset.confirm;
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
+// Error pages: "Go back and fix it" returns to the form as it was filled in.
+document.querySelectorAll("[data-back]").forEach((b) => {
+  if (history.length > 1) { b.hidden = false; b.addEventListener("click", () => history.back()); }
+});
 // Auto-submit selects: <select data-autosubmit>
 document.addEventListener("change", (e) => {
   if (e.target.matches("select[data-autosubmit]")) e.target.form.requestSubmit();

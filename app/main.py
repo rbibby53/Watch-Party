@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Body, Depends, FastAPI, Form, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -226,9 +227,30 @@ def create_app() -> FastAPI:
     async def _http_error(request: Request, exc: StarletteHTTPException):
         if request.url.path.startswith("/api/"):
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
-        titles = {403: "Not allowed", 404: "Not found", 400: "That didn't work", 409: "Already there"}
-        return render(request, "error.html", {"title": titles.get(exc.status_code, "Error"), "detail": exc.detail},
+        titles = {403: "Not allowed", 404: "Not found", 400: "That didn't work", 409: "Already there",
+                  405: "That didn't work"}
+        # Starlette's stock wording ("Not Found", "Method Not Allowed") only repeats the title.
+        stock = {404: ("Not Found", "That page doesn't exist. It may have been removed, or the link is wrong."),
+                 405: ("Method Not Allowed", "That page can't be opened that way. Go back and use the buttons on the page.")}
+        detail = exc.detail
+        if exc.status_code in stock and detail == stock[exc.status_code][0]:
+            detail = stock[exc.status_code][1]
+        # A refused form (400/409) is fixed on the form itself, so offer the way back to it with what was typed.
+        return render(request, "error.html", {"title": titles.get(exc.status_code, "Error"), "detail": detail,
+                                              "back": exc.status_code in (400, 409) and request.method == "POST"},
                       exc.status_code)
+
+    # Something missing or malformed in a request (a form posted without a field, /t/abc). FastAPI's default is raw JSON.
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"error": "That didn't look right. Refresh the page and try again."}, status_code=422)
+        if any(e.get("loc", ("",))[0] == "path" for e in exc.errors()):
+            return render(request, "error.html", {"title": "Not found", "detail": "That page doesn't exist. It may have "
+                                                  "been removed, or the link is wrong."}, 404)
+        return render(request, "error.html", {"title": "That didn't work", "detail": "Something was missing from that "
+                                              "form. Go back, check it, and try again.",
+                                              "back": request.method == "POST"}, 422)
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next):
@@ -474,7 +496,7 @@ def create_app() -> FastAPI:
                        "finished_at=NULL, group_id=? WHERE id=?", (gid, tid))
             db.execute("DELETE FROM watchers WHERE title_id=?", (tid,))
             db.executemany("INSERT INTO watchers(title_id, user_id) VALUES (?,?)", [(tid, u) for u in chosen])
-        flash(request, f"{t['title']} is now Currently Watching.")
+        flash(request, f"Now watching {t['title']}.")
         return RedirectResponse(f"/t/{tid}", status_code=303)
 
     @app.post("/t/{tid}/progress", dependencies=[Depends(verify_csrf)])

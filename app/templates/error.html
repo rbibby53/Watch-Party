@@ -4,6 +4,9 @@
 <div class="empty card">
   <h1>{{ title }}</h1>
   <p class="muted">{{ detail }}</p>
-  <a class="btn primary" href="/">Back to the list</a>
+  <div class="row center">
+    {% if back %}<button type="button" class="primary" data-back hidden>Go back and fix it</button>{% endif %}
+    <a class="btn{{ '' if back else ' primary' }}" href="/">Back to the list</a>
+  </div>
 </div>
 {% endblock %}

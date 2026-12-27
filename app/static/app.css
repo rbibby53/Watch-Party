@@ -56,6 +56,7 @@ p { margin: .3em 0 .8em; }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spread { justify-content: space-between; }
+.row.center { justify-content: center; }
 .stack > * + * { margin-top: 12px; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -336,3 +337,6 @@ button svg, .btn svg { width: 18px; height: 18px; flex: none; }
   .whofold { display: none; margin-bottom: 12px; }
   .whofold.is-open { display: block; }
 }
+
+/* Signed-out pages (splash, sign-in problems, errors) get the brand without the tabs. */
+.top.plain { position: static; }

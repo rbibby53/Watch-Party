@@ -3,6 +3,7 @@
    OG card from base.html. People are forwarded to sign-in at once; known preview bots get no refresh. No list data here. #}
 {% block title %}{{ settings.app_name }}{% endblock %}
 {% block head %}{% if not bot %}<meta http-equiv="refresh" content="0;url={{ login_url }}">{% endif %}{% endblock %}
+{% block signedout_header %}{% endblock %}
 {% block main %}
 <div class="empty card splash">
   <svg aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>
