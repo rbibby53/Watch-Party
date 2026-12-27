@@ -45,3 +45,10 @@ pip install -r requirements-dev.txt
 pytest -q
 DEV_MODE=true SECRET_KEY=$(openssl rand -hex 32) DATA_DIR=./data uvicorn app.main:app --reload
 ```
+
+### Releasing
+
+Bump `VERSION`, add a section for it at the top of `CHANGELOG.md`, and merge to main. The image
+workflow tags the image with the version (`X.Y.Z` and `X.Y`) as well as `latest`, then publishes
+the GitHub release with that changelog section. A merge that leaves `VERSION` alone only updates
+`latest`.
