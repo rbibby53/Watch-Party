@@ -140,6 +140,7 @@ def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
     username = claims.get("preferred_username") or claims.get("nickname")
     email = claims.get("email")
     name = display_name(claims) or username or email or "Friend"
+    full_name = " ".join(str(claims.get("name") or "").split())[:80] or None
     groups = claim_groups(claims)
     with tx(db):
         row = db.execute("SELECT id, is_admin FROM users WHERE sub=?", (sub,)).fetchone()
@@ -150,12 +151,13 @@ def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
             is_admin = int(s.oidc_admin_group in groups)
         if row is None:
             cur = db.execute(
-                "INSERT INTO users(sub, username, display_name, email, is_admin, last_login) "
-                "VALUES (?,?,?,?,?,datetime('now'))", (sub, username, name[:80], email, is_admin))
+                "INSERT INTO users(sub, username, display_name, full_name, email, is_admin, last_login) "
+                "VALUES (?,?,?,?,?,?,datetime('now'))", (sub, username, name[:80], full_name, email, is_admin))
             return cur.lastrowid
         db.execute(
-            "UPDATE users SET sub=?, username=?, display_name=?, email=?, is_admin=?, is_active=1, "
-            "last_login=datetime('now') WHERE id=?", (sub, username, name[:80], email, is_admin, row["id"]))
+            "UPDATE users SET sub=?, username=?, display_name=?, full_name=COALESCE(?, full_name), email=?, is_admin=?, "
+            "is_active=1, last_login=datetime('now') WHERE id=?",
+            (sub, username, name[:80], full_name, email, is_admin, row["id"]))
         return row["id"]
 
 

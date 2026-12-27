@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Admin → People shows the full name beside a nickname**, so an admin can tell who is who. The full name
+  comes from the sign-in provider and is filled in at each person's next sign-in, or within a day by the
+  sign-in re-check. Everyone else only sees the nickname.
+- README: how to send a nickname from Authentik.
+
 ## 1.1.0 — 2026-12-27
 
 Sign-in
