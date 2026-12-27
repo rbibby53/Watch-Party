@@ -102,6 +102,10 @@ MIGRATIONS = [
     """
     ALTER TABLE users ADD COLUMN signed_out_at REAL;
     """,
+    # 6: the provider's full name, kept beside display_name (which is the nickname when there is one)
+    """
+    ALTER TABLE users ADD COLUMN full_name TEXT;
+    """,
 ]
 
 

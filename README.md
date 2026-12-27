@@ -26,6 +26,8 @@ On the Authentik OAuth2/OpenID provider:
 
 Groups are read at each sign-in, and sign-in is re-checked every `REAUTH_HOURS` (silent while the provider still knows the person), so someone taken out of the group loses access within a day even without the logout URI. The re-check waits for a page load, so a rating or a note being saved is never lost to it.
 
+**Nicknames (optional).** When the provider sends a `nickname`, that is the name shown; admins also see the full name under Admin → People. Authentik's default *profile* mapping sends the username as `nickname`, which is ignored. To send a real one, set `nickname: Bobby` in the user's **Attributes**; under **Customization → Property Mappings** create a scope mapping with scope name `profile` and the default *profile* mapping's expression, changing its `nickname` line to `"nickname": request.user.attributes.get("nickname") or request.user.username,`; then select it on the provider in place of the default *profile* mapping.
+
 **Sign out** ends the session here and at the provider (its end-session endpoint), then stays on a signed-out page until the person chooses to sign in again.
 
 ## Configuration

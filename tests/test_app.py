@@ -517,6 +517,20 @@ def test_preferred_name_is_shown_instead_of_the_full_name(app_env):
     assert tuple(shown(uid2)) == ("casey", "Casey Wood")                             # nickname used as username only
 
 
+def test_admin_sees_the_full_name_beside_a_nickname(app_env):
+    from app import db as dbm
+    from app.auth import upsert_from_claims
+    con = dbm.connect()
+    signin(app_env, "Ryan")  # first dev user is admin
+    claims = {"sub": "n1", "preferred_username": "robert.b", "name": "Robert Bibby", "nickname": "Bobby"}
+    uid = upsert_from_claims(con, claims)
+    html = app_env.get("/admin").text
+    assert "Bobby" in html and html.count("Robert Bibby") == 1
+    assert "Robert" not in app_env.get("/groups").text                               # shared pages: the nickname only
+    upsert_from_claims(con, {k: v for k, v in claims.items() if k != "name"})         # name left out: keep what we know
+    assert con.execute("SELECT full_name FROM users WHERE id=?", (uid,)).fetchone()[0] == "Robert Bibby"
+
+
 # ---------------------------------------------------------------- the real sign-in flow, against a pretend provider
 
 ISSUER = "https://auth.test/application/o/watch/"
