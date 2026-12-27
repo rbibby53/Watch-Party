@@ -7,7 +7,11 @@ from urllib.parse import quote, urlencode
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from joserfc import jwt
+from joserfc.errors import InvalidKeyIdError
+from joserfc.jwk import KeySet
+from joserfc.jws import JWSRegistry
 
 from .config import get_settings
 from .db import get_db, tx
@@ -24,8 +28,9 @@ class LoginRequired(Exception):
 
 
 class ReauthRequired(Exception):
-    """The session is older than REAUTH_HOURS: go through the identity provider again so group membership is
-    re-checked (silent while the Seraph session is alive). Someone removed from the access group is stopped there."""
+    """Go through the identity provider again (silent while the Seraph session is alive), so group membership is
+    re-checked and someone removed from the access group is stopped there. Raised when the session is older than
+    REAUTH_HOURS, or when the provider said the person signed out (back-channel logout)."""
 
 
 def _client():
@@ -46,15 +51,43 @@ def _client():
 # ---------------------------------------------------------------- dependencies
 
 
+API_PATHS = ("/api/",)
+
+
+def is_page_load(request: Request) -> bool:
+    """Whether the person opened this page themselves, as opposed to something a page fetched in the background
+    or posted. Browsers say so in Sec-Fetch-Mode; without it, the path decides."""
+    if request.method != "GET":
+        return False
+    mode = request.headers.get("sec-fetch-mode")
+    return mode == "navigate" if mode else not request.url.path.startswith(API_PATHS)
+
+
+def wants_json(request: Request) -> bool:
+    """Whether the answer goes to a script (which can't follow a trip through sign-in) rather than to a page."""
+    mode = request.headers.get("sec-fetch-mode")
+    if mode:
+        return mode != "navigate"
+    return request.url.path.startswith(API_PATHS) or request.headers.get("accept", "").startswith("application/json")
+
+
 def current_user(request: Request, db: sqlite3.Connection = Depends(get_db)) -> sqlite3.Row:
     uid = request.session.get("user_id")
     user = db.execute("SELECT * FROM users WHERE id=? AND is_active=1", (uid,)).fetchone() if uid else None
     if user is None:
         request.session.pop("user_id", None)
         raise LoginRequired()
-    s = get_settings()
-    if s.reauth_hours > 0 and time.time() - float(request.session.get("auth_at") or 0) > s.reauth_hours * 3600:
+    auth_at = float(request.session.get("auth_at") or 0)
+    # The provider said this person signed out (or was deactivated) after this session began: no grace.
+    if user["signed_out_at"] and auth_at <= user["signed_out_at"]:
         raise ReauthRequired()
+    s = get_settings()
+    age = time.time() - auth_at
+    if s.reauth_hours > 0 and age > s.reauth_hours * 3600:
+        # The re-check happens on a page load, where nothing is lost. Taps and form posts keep working until the
+        # next one, but only for as long again, so a tab left open can't dodge the re-check for ever.
+        if is_page_load(request) or age > 2 * s.reauth_hours * 3600:
+            raise ReauthRequired()
     request.state.user = user
     return user
 
@@ -90,6 +123,15 @@ def display_name(claims: dict) -> str:
     return (claims.get("name") or "").strip()
 
 
+def claim_groups(claims: dict) -> list[str] | None:
+    """The person's groups from the configured claim, or None when the provider sent none. Some providers send a
+    single group as a plain string."""
+    groups = claims.get(get_settings().oidc_groups_claim)
+    if isinstance(groups, str):
+        groups = [groups]
+    return [str(g) for g in groups] if isinstance(groups, list) else None
+
+
 def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
     s = get_settings()
     sub = claims.get("sub")
@@ -98,8 +140,7 @@ def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
     username = claims.get("preferred_username") or claims.get("nickname")
     email = claims.get("email")
     name = display_name(claims) or username or email or "Friend"
-    groups = claims.get(s.oidc_groups_claim)
-    groups = groups if isinstance(groups, list) else None
+    groups = claim_groups(claims)
     with tx(db):
         row = db.execute("SELECT id, is_admin FROM users WHERE sub=?", (sub,)).fetchone()
         if row is None and username:
@@ -138,31 +179,57 @@ async def login(request: Request, next: str | None = None, canon: int = 0, db: s
     if not s.dev_mode and not canon and host and host.lower() != s.base_host:
         return RedirectResponse(f"{s.base_url}/login?canon=1&next={quote(_safe_next(next))}", status_code=307)
     request.session["next"] = _safe_next(next)
+    request.session.pop("signed_out", None)
     if s.dev_mode:
         users = db.execute("SELECT * FROM users WHERE is_active=1 ORDER BY display_name").fetchall()
         return render(request, "dev_login.html", {"users": users})
     try:
         return await _client().authorize_redirect(request, s.base_url + "/auth/callback")
-    except Exception as e:
+    except Exception:
         log.exception("OIDC discovery failed")
-        return render(request, "error.html", {"title": "Can't reach sign-in", "detail": str(e)}, 502)
+        return _sign_in_error(request, "Can't reach sign-in",
+                              "The sign-in service isn't answering right now. Try again in a minute.", 502)
+
+
+def _sign_in_error(request: Request, title: str, detail: str, status: int):
+    """An error page whose button starts sign-in again, keeping where the person was headed."""
+    nxt = _safe_next(request.session.get("next"))
+    return render(request, "error.html", {"title": title, "detail": detail,
+                                          "retry_url": "/login" + (f"?next={quote(nxt)}" if nxt != "/" else "")}, status)
+
+
+# What the provider's error codes mean, in plain words. Anything else shows the provider's own description.
+_OAUTH_ERRORS = {
+    "access_denied": "Sign-in was cancelled, or your account isn't allowed to use this app.",
+    "mismatching_state": "That sign-in was started in another tab or took too long. Try again.",
+    "invalid_grant": "That sign-in took too long or was already used. Try again.",
+}
 
 
 @router.get("/auth/callback")
 async def callback(request: Request, db: sqlite3.Connection = Depends(get_db)):
     s = get_settings()
+    # Opened by hand (a bookmark, the back button): there is nothing to finish, so start over.
+    if "code" not in request.query_params and "error" not in request.query_params:
+        return RedirectResponse("/login", status_code=303)
     client = _client()
     try:
         token = await client.authorize_access_token(request)
     except OAuthError as e:
-        return render(request, "error.html", {"title": "Sign-in failed", "detail": e.description or e.error}, 400)
+        log.info("sign-in failed: %s %s", e.error, json.dumps(e.description))
+        return _sign_in_error(request, "Sign-in failed",
+                              _OAUTH_ERRORS.get(e.error) or e.description or "Try again.", 400)
+    except Exception:
+        log.exception("sign-in failed while talking to the provider")
+        return _sign_in_error(request, "Can't reach sign-in",
+                              "The sign-in service isn't answering right now. Try again in a minute.", 502)
     claims = dict(token.get("userinfo") or {})
     try:
         claims.update({k: v for k, v in (await client.userinfo(token=token)).items() if v is not None})
     except Exception:
         log.debug("userinfo call failed; using id_token claims only", exc_info=True)
-    if s.oidc_allowed_group and s.oidc_allowed_group not in (claims.get(s.oidc_groups_claim) or []):
-        log.info("sign-in refused for %s: not in %s", claims.get("preferred_username"), s.oidc_allowed_group)
+    if s.oidc_allowed_group and s.oidc_allowed_group not in (claim_groups(claims) or []):
+        log.info("sign-in refused for %s: not in %s", json.dumps(claims.get("preferred_username")), s.oidc_allowed_group)
         return render(request, "error.html", {
             "title": "Not on the guest list",
             "detail": "Your account isn't in the group that can use this app. Ask the admin to add you.",
@@ -174,6 +241,69 @@ async def callback(request: Request, db: sqlite3.Connection = Depends(get_db)):
     request.session["auth_at"] = time.time()
     log.info("signed in: %s", json.dumps(claims.get("preferred_username")))
     return RedirectResponse(_safe_next(nxt), status_code=303)
+
+
+# ---------------------------------------------------------------- back-channel logout
+
+BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+
+
+async def logout_token_claims(token: str) -> dict:
+    """Check a logout token the way an ID token is checked (OpenID Connect Back-Channel Logout 1.0, section 2.6):
+    signed by the provider's keys, issued by it, meant for this client, and carrying the logout event."""
+    s = get_settings()
+    client = _client()
+    meta = await client.load_server_metadata()
+    # Public-key signatures only: a token "signed" with none, or with a shared secret, is never accepted.
+    algs = [a for a in (meta.get("id_token_signing_alg_values_supported") or ["RS256"])
+            if a != "none" and not a.startswith("HS")]
+    registry = JWSRegistry(algorithms=algs, strict_check_header=False)
+
+    def decode(jwks):
+        return jwt.decode(token, key=KeySet.import_key_set(jwks), registry=registry).claims
+
+    try:
+        claims = decode(await client.fetch_jwk_set())
+    except InvalidKeyIdError:  # the provider rotated its signing key
+        claims = decode(await client.fetch_jwk_set(force=True))
+    aud = claims.get("aud")
+    events = claims.get("events")
+    now = time.time()
+    if claims.get("iss") != meta.get("issuer"):
+        raise ValueError("wrong issuer")
+    if s.oidc_client_id not in (aud if isinstance(aud, list) else [aud]):
+        raise ValueError("meant for another client")
+    if not isinstance(events, dict) or BACKCHANNEL_EVENT not in events:
+        raise ValueError("not a logout event")
+    if "nonce" in claims:
+        raise ValueError("carries a nonce, so it is not a logout token")
+    if isinstance(claims.get("exp"), (int, float)) and claims["exp"] < now - 120:
+        raise ValueError("expired")
+    if isinstance(claims.get("iat"), (int, float)) and claims["iat"] > now + 300:
+        raise ValueError("issued in the future")
+    if not claims.get("sub"):
+        raise ValueError("names no person (sub)")
+    return claims
+
+
+@router.post("/auth/backchannel-logout")
+async def backchannel_logout(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """The identity provider calls this, server to server, when someone signs out of it, is deactivated, or has
+    their session ended. Their sessions here stop counting at once: the next request goes back through sign-in."""
+    if not get_settings().oidc_issuer:
+        raise HTTPException(404)
+    no_store = {"Cache-Control": "no-store"}
+    token = (await request.form()).get("logout_token")
+    try:
+        claims = await logout_token_claims(str(token or ""))
+    except Exception as e:
+        log.warning("back-channel logout refused: %s", e)
+        return JSONResponse({"error": "invalid_request", "error_description": "Invalid logout token."},
+                            status_code=400, headers=no_store)
+    n = db.execute("UPDATE users SET signed_out_at=? WHERE sub=?", (time.time(), str(claims["sub"]))).rowcount
+    log.info("back-channel logout for sub %s: %s", json.dumps(str(claims["sub"])),
+             "sessions ended" if n else "nobody here by that subject")
+    return JSONResponse({}, headers=no_store)
 
 
 @router.post("/dev-login")
@@ -200,6 +330,9 @@ async def dev_login(request: Request, user_id: int | None = Form(None), new_name
 @router.post("/logout", dependencies=[Depends(verify_csrf)])
 async def logout(request: Request):
     request.session.clear()
+    # Remembered so the signed-out page stays put instead of forwarding straight back through sign-in, which
+    # would be silent (and so undo the sign-out) while the provider's own session is still alive.
+    request.session["signed_out"] = 1
     s = get_settings()
     if s.dev_mode:
         return RedirectResponse("/login", status_code=303)

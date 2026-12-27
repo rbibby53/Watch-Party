@@ -19,6 +19,15 @@ Also: **groups** (set up by admins) to pick the people watching in one tap, **"w
 
 OpenID Connect (built for Authentik). `OIDC_ALLOWED_GROUP` limits who may sign in (also bind the application to that group in Authentik), and members of `OIDC_ADMIN_GROUP` are admins. The provider must send a `groups` claim (Authentik's default *profile* scope does).
 
+On the Authentik OAuth2/OpenID provider:
+
+- **Redirect URI:** `BASE_URL/auth/callback`.
+- **Logout URI:** `BASE_URL/auth/backchannel-logout`, with **Logout method** *Back-channel* (Authentik 2025.8 or newer; optional). Authentik then tells the app when someone signs out of it, is deactivated, or has their session ended, and that person's sessions here end at once.
+
+Groups are read at each sign-in, and sign-in is re-checked every `REAUTH_HOURS` (silent while the provider still knows the person), so someone taken out of the group loses access within a day even without the logout URI. The re-check waits for a page load, so a rating or a note being saved is never lost to it.
+
+**Sign out** ends the session here and at the provider (its end-session endpoint), then stays on a signed-out page until the person chooses to sign in again.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -33,7 +42,7 @@ OpenID Connect (built for Authentik). `OIDC_ALLOWED_GROUP` limits who may sign i
 | `TIMEZONE` | IANA zone for dates and the backup hour. |
 | `BACKUP_HOUR`, `BACKUP_KEEP` | Daily SQLite backup to `/data/backups` (default 03:00, keep 14). |
 | `HOST`, `PORT` | Listen address (default `0.0.0.0:8000`); useful with host networking. |
-| `REAUTH_HOURS` | Re-check sign-in (and group membership) at least this often; silent while the identity provider's session lives. Default 24, `0` = never. |
+| `REAUTH_HOURS` | Re-check sign-in (and group membership) at least this often, on the next page load; silent while the identity provider's session lives. Default 24, `0` = never. |
 | `DEV_MODE` | `true` skips sign-in with a name picker. Local testing only. |
 
 Data lives in `/data` (`watch-party.db` + `backups/`). The schema migrates itself on start.

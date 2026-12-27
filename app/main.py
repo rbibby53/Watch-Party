@@ -199,9 +199,10 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(auth.ReauthRequired)
     async def _reauth(request: Request, exc):
-        # Daily re-check of the sign-in (silent while Seraph remembers them). In-page actions don't lose input:
-        # they get a 401 asking for a refresh, and the next page load does the re-check.
-        if request.url.path.startswith("/api/"):
+        # Re-check of the sign-in (silent while Seraph remembers them): daily on a page load, or at once when Seraph
+        # says they signed out. In-page actions don't lose input: they get a 401 asking for a refresh, and the next
+        # page load does the re-check.
+        if auth.wants_json(request):
             return JSONResponse({"error": "Please refresh the page to keep going."}, status_code=401)
         nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         if request.method != "GET":
@@ -217,9 +218,12 @@ def create_app() -> FastAPI:
         nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         # A small public page instead of a bare redirect, so link previews can read the OG card.
         # People are forwarded by a meta refresh; preview bots (which may follow it) don't get one.
+        # Someone who just signed out stays on it until they choose to sign in again.
         ua = request.headers.get("user-agent", "")
+        signed_out = bool(request.session.get("signed_out"))
         return render(request, "splash.html", {"login_url": f"/login?next={quote(nxt, safe='/')}",
-                                               "bot": bool(PREVIEW_BOTS.search(ua))})
+                                               "bot": bool(PREVIEW_BOTS.search(ua)),
+                                               "signed_out": signed_out})
 
     # Also Starlette's own errors (unknown URL, wrong method), which otherwise came back as raw JSON.
     @app.exception_handler(StarletteHTTPException)

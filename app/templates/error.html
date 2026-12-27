@@ -4,6 +4,7 @@
 <div class="empty card">
   <h1>{{ title }}</h1>
   <p class="muted">{{ detail }}</p>
-  <a class="btn primary" href="/">Back to the list</a>
+  {% if retry_url %}<a class="btn primary" href="{{ retry_url }}">Try again</a>
+  {% else %}<a class="btn primary" href="/">Back to the list</a>{% endif %}
 </div>
 {% endblock %}
