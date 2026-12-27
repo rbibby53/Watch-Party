@@ -68,6 +68,11 @@ const WP = (() => {
       m.avatar ? h("img", { src: m.avatar, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null);
   }
 
+  // A poster that opens the title too (a bigger thing to tap). The title link beside it is the one that's announced.
+  function posterLink(t, size) {
+    return h("a", { class: "posterlink", href: `/t/${t.id}`, tabindex: "-1", "aria-hidden": "true" }, poster(t.poster, "", "poster", size));
+  }
+
   function poster(path, alt, cls = "poster", size = "w185") {
     if (!path) return h("div", { class: `${cls} ph`, role: "img", "aria-label": alt || "No poster" }, icon("film"));
     return h("img", { class: cls, src: `https://image.tmdb.org/t/p/${size}${path}`, alt: alt || "", loading: "lazy" });
@@ -99,7 +104,7 @@ const WP = (() => {
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
 
-  return { api, toast, h, icon, avatar, poster, runtime, setBadge, data, store };
+  return { api, toast, h, icon, avatar, poster, posterLink, runtime, setBadge, data, store };
 })();
 
 // Confirm buttons: <button data-confirm="Sure?">
@@ -107,6 +112,16 @@ document.addEventListener("submit", (e) => {
   const btn = e.submitter;
   const msg = (btn && btn.dataset.confirm) || e.target.dataset.confirm;
   if (msg && !window.confirm(msg)) e.preventDefault();
+});
+// A picture that didn't load (Gravatar blocked or offline) is taken away, so the initials under it show
+// instead of a broken-image mark. Errors don't bubble, hence the capture; images that failed before this
+// script ran are swept once.
+function dropBroken(img) { if (img.closest(".avatar")) img.remove(); }
+document.addEventListener("error", (e) => { if (e.target instanceof HTMLImageElement) dropBroken(e.target); }, true);
+document.querySelectorAll(".avatar img").forEach((img) => { if (img.complete && !img.naturalWidth) dropBroken(img); });
+// Error pages: "Go back and fix it" returns to the form as it was filled in.
+document.querySelectorAll("[data-back]").forEach((b) => {
+  if (history.length > 1) { b.hidden = false; b.addEventListener("click", () => history.back()); }
 });
 // Auto-submit selects: <select data-autosubmit>
 document.addEventListener("change", (e) => {

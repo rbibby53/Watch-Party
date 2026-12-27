@@ -2,20 +2,23 @@
 "use strict";
 (() => {
   const { h } = WP;
-  const form = document.getElementById("search");
-  if (!form) return;
+  const form = document.getElementById("search"); // absent when Seerr isn't set up: titles are added by name only
+  const manual = document.getElementById("manual");
+  if (!form && !manual) return;
   const q = document.getElementById("q");
   const status = document.getElementById("search-status");
   const results = document.getElementById("results");
   const LISTED = { listed: "On the list", watching: "Watching now", watched: "Already watched", archived: "Removed earlier" };
 
-  async function add(body, btn) {
+  // `again`: the button stays usable afterwards (the add-by-name form); search results turn into "Added".
+  async function add(body, btn, again) {
     btn && (btn.disabled = true);
     try {
       const r = await WP.api("POST", "/api/titles", body);
       showNom(r);
       WP.toast(r.direct ? `Added ${r.title} to the list.` : `Added ${r.title}. Thanks!`);
-      if (btn) { btn.textContent = "Added"; btn.classList.remove("primary"); }
+      if (btn && again) btn.disabled = false;
+      else if (btn) { btn.textContent = "Added"; btn.classList.remove("primary"); }
       return true;
     } catch (e) {
       WP.toast(e.message);
@@ -24,7 +27,7 @@
     }
   }
 
-  form.addEventListener("submit", async (e) => {
+  form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const term = q.value.trim();
     if (term.length < 2) return;
@@ -56,7 +59,6 @@
     }
   });
 
-  const manual = document.getElementById("manual");
   manual?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = document.getElementById("m-title");
@@ -64,8 +66,8 @@
       media_type: document.getElementById("m-type").value,
       title: title.value.trim(),
       year: document.getElementById("m-year").value.trim() || null,
-    }, manual.querySelector("button"));
-    if (ok) { title.value = ""; document.getElementById("m-year").value = ""; manual.querySelector("button").disabled = false; manual.querySelector("button").textContent = "Add"; }
+    }, manual.querySelector("button"), true);
+    if (ok) { title.value = ""; document.getElementById("m-year").value = ""; title.focus(); }
   });
 
   function showNom(r) {
@@ -79,8 +81,16 @@
         h("div", { class: "meta" }, h("span", { class: "tag" }, r.media_type === "tv" ? "TV" : "Movie"), r.year ? h("span", {}, r.year) : null,
           r.in_library ? h("span", { class: "tag lib" }, "In Plex") : null),
         h("div", { class: "meta" }, "from you")),
-      h("span")));
+      // Same Remove button the page has after a reload, so a slip can be undone straight away.
+      r.direct ? h("span") : h("form", { method: "post", action: `/titles/${r.id}/remove`, "data-confirm": `Remove ${r.title}?` },
+        h("input", { type: "hidden", name: "csrf", value: document.querySelector('meta[name="csrf"]').content }),
+        h("button", { class: "link danger", type: "submit", "aria-label": `Remove ${r.title}` }, "Remove"))));
+    const n = list.children.length;
     const c = document.getElementById("noms-count");
-    if (c) c.textContent = `(${list.children.length})`;
+    if (c) c.textContent = `(${n})`;
+    // The admin's "Done" banner follows along: it was disabled while nothing had been suggested.
+    const dn = document.getElementById("done-n");
+    if (dn) dn.textContent = `${n} title${n === 1 ? "" : "s"}`;
+    document.getElementById("done-btn")?.removeAttribute("disabled");
   }
 })();

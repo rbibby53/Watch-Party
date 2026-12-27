@@ -44,7 +44,7 @@
       <svg aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Up next</span></a>
     <a href="/collect" {% if path == '/collect' %}aria-current="page"{% endif %}>
       <svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span>Suggest</span>
-      {% if collecting %}<i class="dot" title="Collecting now"></i>{% endif %}</a>
+      {% if collecting %}<i class="dot" role="img" aria-label="collecting now" title="Collecting now"></i>{% endif %}</a>
     <a href="/rank" {% if path == '/rank' %}aria-current="page"{% endif %}>
       <svg aria-hidden="true"><use href="/static/icons.svg#star"></use></svg><span>Rank</span>
       {% if unrated %}<b class="badge" id="unrated-badge" aria-label="{{ unrated }} to rank">{{ unrated }}</b>{% endif %}</a>
@@ -61,7 +61,14 @@
     <button class="link" type="submit">Sign out</button>
   </form>
 </header>
-{% endif %}
+{% else %}{% block signedout_header %}
+<header class="top plain">
+  <a class="brand" href="/" aria-label="{{ settings.app_name }} home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>
+    <span>{{ settings.app_name }}</span>
+  </a>
+</header>
+{% endblock %}{% endif %}
 <main id="main" class="wrap">
   {% if flash %}<p class="flash {{ flash.kind }}" role="status">{{ flash.message }}</p>{% endif %}
   {% block main %}{% endblock %}

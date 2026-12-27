@@ -4,6 +4,7 @@
    signed out (the forward would sign them straight back in). No list data here. #}
 {% block title %}{{ settings.app_name }}{% endblock %}
 {% block head %}{% if not bot and not signed_out %}<meta http-equiv="refresh" content="0;url={{ login_url }}">{% endif %}{% endblock %}
+{% block signedout_header %}{% endblock %}
 {% block main %}
 <div class="empty card splash">
   <svg aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>
