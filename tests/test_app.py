@@ -385,3 +385,20 @@ def test_daily_recheck(app_env, monkeypatch):
     # signing in again resets the clock
     c.post("/dev-login", data={"user_id": "1"})
     assert c.get("/", follow_redirects=False).status_code == 200
+
+
+def test_preferred_name_is_shown_instead_of_the_full_name(app_env):
+    """OIDC `nickname` = the person's preferred name; a `nickname` that is just the username is ignored."""
+    from app import db as dbm
+    from app.auth import upsert_from_claims
+    con = dbm.connect()
+    shown = lambda uid: con.execute("SELECT username, display_name FROM users WHERE id=?", (uid,)).fetchone()
+    claims = {"sub": "n1", "preferred_username": "robert.b", "name": "Robert Bibby"}
+    uid = upsert_from_claims(con, {**claims, "nickname": "  Bobby \n B "})
+    assert tuple(shown(uid)) == ("robert.b", "Bobby B")
+    assert upsert_from_claims(con, {**claims, "nickname": "Robert.B"}) == uid       # Authentik's default: the username
+    assert shown(uid)["display_name"] == "Robert Bibby"
+    upsert_from_claims(con, claims)                                                  # none set: full name, as before
+    assert shown(uid)["display_name"] == "Robert Bibby"
+    uid2 = upsert_from_claims(con, {"sub": "n2", "nickname": "casey", "name": "Casey Wood"})
+    assert tuple(shown(uid2)) == ("casey", "Casey Wood")                             # nickname used as username only
