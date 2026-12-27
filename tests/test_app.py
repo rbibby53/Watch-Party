@@ -374,17 +374,130 @@ def test_daily_recheck(app_env, monkeypatch):
     c = app_env
     tok = signin(c, "Ryan")
     assert c.get("/", follow_redirects=False).status_code == 200
-    later = _time.time() + 25 * 3600
-    monkeypatch.setattr(auth.time, "time", lambda: later)
+    start = _time.time()
+    monkeypatch.setattr(auth.time, "time", lambda: start + 25 * 3600)
     r = c.get("/t/3?with=1", follow_redirects=False)                # page load: back through sign-in
     assert r.status_code == 303 and r.headers["location"] == "/login?next=/t/3%3Fwith%3D1"
+    # taps and form posts keep working until the next page load, so nothing typed is lost...
     r = c.post("/api/rate", json={"title_id": 1, "score": 5}, headers={"X-CSRF-Token": tok})
-    assert r.status_code == 401 and "refresh" in r.json()["error"]  # in-page action: no lost input, just refresh
+    assert r.status_code != 401
+    r = c.post("/t/1/progress", data={"csrf": tok, "progress": "x"}, follow_redirects=False)
+    assert "/login" not in r.headers.get("location", "")
+    # ...but only for as long again
+    monkeypatch.setattr(auth.time, "time", lambda: start + 49 * 3600)
+    r = c.post("/api/rate", json={"title_id": 1, "score": 5}, headers={"X-CSRF-Token": tok})
+    assert r.status_code == 401 and "refresh" in r.json()["error"]
     r = c.post("/t/1/progress", data={"csrf": tok, "progress": "x"}, headers={"Referer": "http://localhost:8000/t/1"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login?next=/t/1"
     # signing in again resets the clock
     c.post("/dev-login", data={"user_id": "1"})
     assert c.get("/", follow_redirects=False).status_code == 200
+
+
+class FakeProvider:
+    """Stands in for the OIDC client: the provider's metadata and signing keys."""
+    client_id = "watch-party"
+
+    def __init__(self):
+        from joserfc.jwk import RSAKey
+        self.key = RSAKey.generate_key(2048, parameters={"kid": "k1"})
+
+    async def load_server_metadata(self):
+        return {"issuer": "https://auth.test/application/o/watch/", "id_token_signing_alg_values_supported": ["RS256"]}
+
+    async def fetch_jwk_set(self, force=False):
+        return {"keys": [self.key.as_dict(private=False)]}
+
+    def token(self, key=None, alg="RS256", **changes):
+        import time as _time
+        from joserfc import jwt
+        claims = {"iss": "https://auth.test/application/o/watch/", "aud": self.client_id, "iat": int(_time.time()),
+                  "jti": "j1", "sub": "abc", "sid": "s1",
+                  "events": {"http://schemas.openid.net/event/backchannel-logout": {}}}
+        claims.update(changes)
+        return jwt.encode({"alg": alg, "kid": "k1"}, {k: v for k, v in claims.items() if v is not None}, key or self.key)
+
+
+@pytest.fixture()
+def provider(app_env, monkeypatch):
+    from app import auth
+    from app.config import get_settings
+    p = FakeProvider()
+    monkeypatch.setattr(get_settings(), "oidc_issuer", "https://auth.test/application/o/watch/")
+    monkeypatch.setattr(get_settings(), "oidc_client_id", p.client_id)
+    monkeypatch.setattr(auth, "_client", lambda: p)
+    return p
+
+
+def test_backchannel_logout_ends_that_persons_sessions(app_env, provider):
+    """Signing out of the provider (or being deactivated there) ends the sessions here, for that person only."""
+    from app import db as dbm
+    c = app_env
+    tok = signin(c, "Ryan")
+    con = dbm.connect()
+    con.execute("UPDATE users SET sub='abc' WHERE id=1")
+    con.execute("INSERT INTO users(sub, display_name) VALUES ('other', 'Morgan')")
+    assert c.get("/", follow_redirects=False).status_code == 200
+
+    r = c.post("/auth/backchannel-logout", data={"logout_token": provider.token(sub="other")})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert c.get("/", follow_redirects=False).status_code == 200            # someone else's logout: still in
+
+    assert c.post("/auth/backchannel-logout", data={"logout_token": provider.token()}).status_code == 200
+    r = c.get("/collect", follow_redirects=False)                           # at once, and for in-page actions too
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=/collect"
+    assert c.post("/api/rate", json={"title_id": 1, "score": 5}, headers={"X-CSRF-Token": tok}).status_code == 401
+    c.post("/dev-login", data={"user_id": "1"})                             # a fresh sign-in counts again
+    assert c.get("/", follow_redirects=False).status_code == 200
+
+
+def test_backchannel_logout_refuses_bad_tokens(app_env, provider):
+    from joserfc.jwk import OctKey, RSAKey
+    c = app_env
+    signin(c, "Ryan")
+    from app import db as dbm
+    dbm.connect().execute("UPDATE users SET sub='abc' WHERE id=1")
+    bad = [
+        "",                                                         # nothing sent
+        "not-a-token",
+        provider.token(key=RSAKey.generate_key(2048)),              # signed by someone else
+        provider.token(key=OctKey.import_key("s" * 40), alg="HS256"),  # shared-secret signature
+        provider.token(aud="another-app"),
+        provider.token(iss="https://evil.test/"),
+        provider.token(events={"something-else": {}}),
+        provider.token(events=None),
+        provider.token(nonce="n"),                                  # an ID token, replayed as a logout token
+        provider.token(sub=None),
+        provider.token(exp=1),
+    ]
+    for t in bad:
+        r = c.post("/auth/backchannel-logout", data={"logout_token": t})
+        assert r.status_code == 400, t
+    assert c.get("/", follow_redirects=False).status_code == 200           # and nobody was signed out
+
+
+def test_signing_out_stays_signed_out(app_env):
+    """The signed-out page must not forward to sign-in: the provider would sign the person straight back in."""
+    c = app_env
+    tok = signin(c, "Ryan")
+    c.post("/logout", data={"csrf": tok}, follow_redirects=False)
+    html = c.get("/", headers={"accept": "text/html"}).text
+    assert "You're signed out" in html and "http-equiv" not in html and "Sign in again" in html
+    c.get("/login")                                                         # choosing to sign in clears it
+    c.cookies.clear()
+    assert "http-equiv" in c.get("/").text
+
+
+def test_sign_in_callback_edges(app_env, monkeypatch):
+    from app import auth
+    from app import db as dbm
+    from app.config import get_settings
+    c = app_env
+    r = c.get("/auth/callback", follow_redirects=False)                    # opened by hand: start over
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    monkeypatch.setattr(get_settings(), "oidc_admin_group", "Admins")
+    uid = auth.upsert_from_claims(dbm.connect(), {"sub": "one", "name": "Sam", "groups": "Admins"})  # one group, as text
+    assert dbm.connect().execute("SELECT is_admin FROM users WHERE id=?", (uid,)).fetchone()[0] == 1
 
 
 def test_preferred_name_is_shown_instead_of_the_full_name(app_env):
@@ -402,3 +515,131 @@ def test_preferred_name_is_shown_instead_of_the_full_name(app_env):
     assert shown(uid)["display_name"] == "Robert Bibby"
     uid2 = upsert_from_claims(con, {"sub": "n2", "nickname": "casey", "name": "Casey Wood"})
     assert tuple(shown(uid2)) == ("casey", "Casey Wood")                             # nickname used as username only
+
+
+# ---------------------------------------------------------------- the real sign-in flow, against a pretend provider
+
+ISSUER = "https://auth.test/application/o/watch/"
+
+
+@pytest.fixture()
+def sso_env(tmp_path, monkeypatch):
+    """The app with DEV_MODE off, as deployed: sign-in goes through the provider."""
+    monkeypatch.setenv("DEV_MODE", "false")
+    monkeypatch.setenv("SECRET_KEY", "x" * 40)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("BASE_URL", "http://testserver")
+    monkeypatch.setenv("OIDC_ISSUER", ISSUER)
+    monkeypatch.setenv("OIDC_CLIENT_ID", "watch-party")
+    monkeypatch.setenv("OIDC_CLIENT_SECRET", "shh")
+    monkeypatch.setenv("OIDC_ALLOWED_GROUP", "Friends")
+    monkeypatch.setenv("OIDC_ADMIN_GROUP", "Admins")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    import importlib
+
+    import app.auth as auth
+    import app.main as main
+    importlib.reload(auth)       # a fresh OIDC client, registered with these settings
+    importlib.reload(main)
+    from fastapi.testclient import TestClient
+    with TestClient(main.app) as c:
+        yield c
+    get_settings.cache_clear()
+    importlib.reload(auth)
+
+
+def pretend_provider(provider, claims):
+    """Mock the provider's endpoints; `claims` go in the ID token. Returns the token route (to read the nonce in)."""
+    from urllib.parse import parse_qs
+    respx.get(ISSUER + ".well-known/openid-configuration").mock(return_value=Response(200, json={
+        "issuer": ISSUER, "authorization_endpoint": ISSUER + "authorize", "token_endpoint": ISSUER + "token",
+        "userinfo_endpoint": ISSUER + "userinfo", "jwks_uri": ISSUER + "jwks",
+        "end_session_endpoint": ISSUER + "end-session/", "id_token_signing_alg_values_supported": ["RS256"]}))
+    respx.get(ISSUER + "jwks").mock(return_value=Response(200, json={"keys": [provider.key.as_dict(private=False)]}))
+    respx.get(ISSUER + "userinfo").mock(return_value=Response(200, json={"sub": claims["sub"]}))
+    state = {}
+
+    def token(request):
+        assert parse_qs(request.content.decode())["code_verifier"]            # PKCE
+        import time as _time
+        idt = provider.token(events=None, jti=None, sid="s1", nonce=state["nonce"], exp=int(_time.time()) + 300, **claims)
+        return Response(200, json={"access_token": "at", "token_type": "Bearer", "id_token": idt})
+
+    respx.post(ISSUER + "token").mock(side_effect=token)
+    return state
+
+
+def start_sign_in(c, state, nxt="/"):
+    from urllib.parse import parse_qs, urlparse
+    r = c.get(f"/login?next={nxt}", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"].startswith(ISSUER + "authorize")
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    assert q["code_challenge_method"] == ["S256"] and q["redirect_uri"] == ["http://testserver/auth/callback"]
+    state["nonce"] = q["nonce"][0]
+    return q["state"][0]
+
+
+@respx.mock
+def test_sign_in_through_the_provider(sso_env):
+    c = sso_env
+    p = FakeProvider()
+    state = pretend_provider(p, {"sub": "abc", "preferred_username": "rb", "name": "Ryan B", "email": "r@example.test",
+                                 "groups": ["Friends", "Admins"]})
+    st = start_sign_in(c, state, "/collect")
+    r = c.get(f"/auth/callback?code=c1&state={st}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/collect"      # back where they were headed
+    page = c.get("/admin")
+    assert page.status_code == 200 and "Ryan B" in page.text                  # an admin, from the group
+
+    # the provider says they signed out: this browser goes back through sign-in
+    assert c.post("/auth/backchannel-logout", data={"logout_token": p.token()}).status_code == 200
+    r = c.get("/admin", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=/admin"
+
+    # signing out here goes to the provider's end-session, then the signed-out page stays put
+    st = start_sign_in(c, state)
+    c.get(f"/auth/callback?code=c2&state={st}", follow_redirects=False)
+    tok = csrf(c)
+    r = c.post("/logout", data={"csrf": tok}, follow_redirects=False)
+    assert r.headers["location"].startswith(ISSUER + "end-session/?client_id=watch-party&post_logout_redirect_uri=")
+    assert "You're signed out" in c.get("/").text
+
+
+@respx.mock
+def test_sign_in_refusals(sso_env):
+    c = sso_env
+    p = FakeProvider()
+    state = pretend_provider(p, {"sub": "nope", "preferred_username": "stranger", "groups": ["Elsewhere"]})
+    st = start_sign_in(c, state)
+    r = c.get(f"/auth/callback?code=c1&state={st}", follow_redirects=False)
+    assert r.status_code == 403 and "guest list" in r.text                    # not in the allowed group
+    assert c.get("/collect", follow_redirects=False).status_code == 200       # (the splash) and not signed in
+    assert "http-equiv" in c.get("/collect").text
+
+    start_sign_in(c, state, "/rank")
+    r = c.get("/auth/callback?code=c1&state=made-up")                         # a stale or forged answer
+    assert r.status_code == 400 and 'href="/login?next=/rank"' in r.text and "Try again" in r.text
+    r = c.get("/auth/callback?error=access_denied&error_description=nope&state=x")
+    assert r.status_code == 400 and "cancelled" in r.text
+
+
+@respx.mock
+def test_sign_in_when_the_provider_is_down(sso_env):
+    respx.get(ISSUER + ".well-known/openid-configuration").mock(return_value=Response(503))
+    r = sso_env.get("/login?next=/rank")
+    assert r.status_code == 502 and "answering right now" in r.text and 'href="/login?next=/rank"' in r.text
+
+
+def test_background_fetches_dont_count_as_a_page_load(app_env, monkeypatch):
+    import time as _time
+    from app import auth
+    c = app_env
+    signin(c, "Ryan")
+    start = _time.time()
+    monkeypatch.setattr(auth.time, "time", lambda: start + 25 * 3600)
+    assert c.get("/", headers={"Sec-Fetch-Mode": "cors"}, follow_redirects=False).status_code == 200
+    r = c.get("/", headers={"Sec-Fetch-Mode": "navigate"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+    monkeypatch.setattr(auth.time, "time", lambda: start + 49 * 3600)           # past the grace: told to refresh
+    assert c.get("/", headers={"Sec-Fetch-Mode": "cors"}, follow_redirects=False).status_code == 401

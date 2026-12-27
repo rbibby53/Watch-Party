@@ -34,7 +34,8 @@
   }
 
   function card(t) {
-    const meta = [t.media_type === "tv" ? "TV" : "Movie", t.year, WP.runtime(t)].filter(Boolean).join(" · ");
+    const meta = [t.media_type === "tv" ? "TV" : "Movie", t.year, WP.runtime(t)].filter(Boolean)
+      .map((bit, i) => h("span", { class: i ? "sep" : null }, bit));
     const scale = h("div", { class: "scale", role: "group", "aria-label": `Rate ${t.title} from 1 to 10` },
       Array.from({ length: 10 }, (_, i) => {
         const n = i + 1;
@@ -49,7 +50,7 @@
           : h("div", { class: "ph" }, WP.icon(t.media_type === "tv" ? "tv" : "film")),
         h("div", {},
           h("h2", {}, t.title),
-          h("div", { class: "meta" }, meta, t.in_library ? h("span", { class: "tag lib" }, "In Plex") : null),
+          h("div", { class: "meta dots" }, meta, t.in_library ? h("span", { class: "tag lib" }, "In Plex") : null),
           t.overview ? h("p", { class: "overview" }, t.overview) : null)),
       scale,
       h("div", { class: "ends", "aria-hidden": "true" }, h("span", {}, "← not for me"), h("span", {}, "must watch →")),
@@ -80,6 +81,9 @@
   }
 
   function show() {
+    // Keep the keyboard in the card after a rating, Skip or Back. Not on arrival: a focus ring on "1" before anyone
+    // has touched the page reads as a rating already chosen. The number keys work without focus either way.
+    const wasInside = stage.contains(document.activeElement);
     progress();
     if (!queue.length) {
       stage.replaceChildren(h("div", { class: "empty card" },
@@ -87,9 +91,10 @@
         h("h2", {}, "All rated. Thank you!"),
         h("p", { class: "muted" }, "The dashboard now knows what you'd like to watch."),
         h("a", { class: "btn primary", href: "/" }, "See what's up next")));
+      if (wasInside) stage.querySelector("a")?.focus({ preventScroll: true });
     } else {
       stage.replaceChildren(card(byId.get(queue[0])));
-      stage.querySelector(".scale button")?.focus({ preventScroll: true });
+      if (wasInside) stage.querySelector(".scale button")?.focus({ preventScroll: true });
     }
     renderMine();
   }
@@ -124,7 +129,7 @@
         const ok = await rate(t, Number(sel.value));
         if (ok) { WP.toast(`${t.title}: ${sel.value}/10`); progress(); } else sel.value = String(t.my_score);
       });
-      return h("li", {}, WP.poster(t.poster, "", "poster", "w92"),
+      return h("li", {}, WP.posterLink(t, "w92"),
         h("div", {}, h("a", { href: `/t/${t.id}` }, t.title), h("div", { class: "meta" }, t.media_type === "tv" ? "TV" : "Movie", t.year ? ` · ${t.year}` : "")),
         sel);
     }));

@@ -98,6 +98,10 @@ MIGRATIONS = [
         value TEXT NOT NULL
     );
     """,
+    # 5: when the sign-in provider last said this person signed out (back-channel logout); older sessions end
+    """
+    ALTER TABLE users ADD COLUMN signed_out_at REAL;
+    """,
 ]
 
 

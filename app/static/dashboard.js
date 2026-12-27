@@ -109,16 +109,19 @@
     WP.store.set("wp.lib", libOnly);
   }
 
+  // Screen readers get the name with each score; sighted people get it from the picture.
+  const who = (m, note) => h("span", { class: "vh" }, `${m.name}${note ? `, ${note}` : ""}: `);
+
   function pills(t) {
     return h("div", { class: "scores" }, [...present].map((id) => {
       const m = byId.get(id);
       const v = t.ratings[id];
       if (v === undefined) {
         const g = guess(t, id);
-        if (g === null) return h("span", { class: "pill missing", title: `${m.name} hasn't rated this` }, WP.avatar(m), "–");
-        return h("span", { class: "pill guess", title: `${m.name} hasn't rated this yet. Best guess: about ${Math.round(g)}` }, WP.avatar(m), `~${Math.round(g)}`);
+        if (g === null) return h("span", { class: "pill missing", title: `${m.name} hasn't rated this` }, WP.avatar(m), who(m, "not rated"), h("span", { "aria-hidden": "true" }, "–"));
+        return h("span", { class: "pill guess", title: `${m.name} hasn't rated this yet. Best guess: about ${Math.round(g)}` }, WP.avatar(m), who(m, "a guess of about"), `~${Math.round(g)}`);
       }
-      return h("span", { class: `pill${v <= 3 ? " low" : ""}`, title: `${m.name}: ${v}/10` }, WP.avatar(m), String(v));
+      return h("span", { class: `pill${v <= 3 ? " low" : ""}`, title: `${m.name}: ${v}/10` }, WP.avatar(m), who(m), String(v));
     }));
   }
 
@@ -126,21 +129,21 @@
     const bits = [h("span", { class: "tag" }, t.media_type === "tv" ? "TV" : "Movie")];
     if (t.year) bits.push(h("span", {}, t.year));
     const rt = WP.runtime(t);
-    if (rt) bits.push(h("span", {}, `· ${rt}`));
+    if (rt) bits.push(h("span", { class: "sep" }, rt));
     if (t.in_library) bits.push(h("span", { class: "tag lib" }, "In Plex"));
-    return h("div", { class: "meta" }, bits);
+    return h("div", { class: "meta dots" }, bits);
   }
 
   function renderNow() {
     const now = D.titles.filter((t) => t.status === "watching");
     $("now-section").hidden = !now.length;
     $("now").replaceChildren(...now.map((t) => h("article", { class: "nowcard" },
-      WP.poster(t.poster, ""),
+      WP.posterLink(t),
       h("div", {},
         h("div", { class: "live" }, "Watching", t.group_id && groups.find((g) => g.id === t.group_id) ? ` · ${groups.find((g) => g.id === t.group_id).name}` : ""),
         h("h3", {}, h("a", { href: `/t/${t.id}` }, t.title)),
         t.progress ? h("div", { class: "meta" }, `Up to ${t.progress}`) : null,
-        h("div", { class: "faces", "aria-label": "Watching: " + t.watchers.map((id) => byId.get(id)?.name).filter(Boolean).join(", ") },
+        h("div", { class: "faces", role: "img", "aria-label": "Watching: " + t.watchers.map((id) => byId.get(id)?.name).filter(Boolean).join(", ") },
           t.watchers.filter((id) => byId.has(id)).map((id) => WP.avatar(byId.get(id), true))),
       ))));
   }
@@ -181,7 +184,7 @@
         : sort === "hype" ? `${s.hype} excited` : sort === "safe" ? `lowest ${Number.isInteger(s.min) ? s.min : "~" + Math.round(s.min)}` : "group score";
       return h("li", { class: "item" },
         h("span", { class: "pos" }, String(i + 1)),
-        WP.poster(t.poster, ""),
+        WP.posterLink(t),
         h("div", {},
           h("h3", {}, h("a", { href: `/t/${t.id}` }, t.title)),
           meta(t),
@@ -199,7 +202,7 @@
       ws.hidden = !waiting.length;
       $("waiting").replaceChildren(...waiting.map(({ t, s }) => h("li", { class: "item" },
         h("span", { class: "pos" }, ""),
-        WP.poster(t.poster, ""),
+        WP.posterLink(t),
         h("div", {},
           h("h3", {}, h("a", { href: `/t/${t.id}` }, t.title)),
           meta(t),
