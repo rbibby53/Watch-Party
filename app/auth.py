@@ -78,6 +78,18 @@ async def verify_csrf(request: Request) -> None:
 # ---------------------------------------------------------------- user linking
 
 
+def display_name(claims: dict) -> str:
+    """What to call the person: their preferred name when the sign-in provider sends one (the OIDC
+    `nickname` claim), else their full name. Some providers put the username in `nickname` (Authentik's
+    default profile scope does), and without `preferred_username` this app takes the username from it;
+    either way that is not a preferred name, so it is ignored."""
+    nick = " ".join(str(claims.get("nickname") or "").split())[:40]
+    username = str(claims.get("preferred_username") or "").strip()
+    if nick and username and nick.lower() != username.lower():
+        return nick
+    return (claims.get("name") or "").strip()
+
+
 def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
     s = get_settings()
     sub = claims.get("sub")
@@ -85,7 +97,7 @@ def upsert_from_claims(db: sqlite3.Connection, claims: dict) -> int:
         raise HTTPException(400, "The identity provider did not return a subject (sub).")
     username = claims.get("preferred_username") or claims.get("nickname")
     email = claims.get("email")
-    name = (claims.get("name") or "").strip() or username or email or "Friend"
+    name = display_name(claims) or username or email or "Friend"
     groups = claims.get(s.oidc_groups_claim)
     groups = groups if isinstance(groups, list) else None
     with tx(db):
