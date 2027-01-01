@@ -16,5 +16,7 @@ services:
       OIDC_ADMIN_GROUP: "Watch Party Admins"
       SEERR_URL: "http://seerr:5055"       # Seerr/Overseerr/Jellyseerr: search + posters + "in library"
       SEERR_API_KEY: ${SEERR_API_KEY:-}
+      # Optional: "Help us pick" on the dashboard, answered by Claude. Leave empty to keep it off.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ./data:/data

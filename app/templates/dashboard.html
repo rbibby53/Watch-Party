@@ -58,6 +58,22 @@
     </select>
     <label class="toggle"><input type="checkbox" id="lib"> In Plex now</label>
   </div>
+  {% if settings.ai_enabled %}
+  {# Optional (ANTHROPIC_API_KEY): Claude reads the list against what the group feels like tonight. dashboard.js. #}
+  <form class="askpick" id="ask-form">
+    <label for="ask-mood">Can't decide? Say what you feel like.</label>
+    <div class="row">
+      <input type="text" id="ask-mood" maxlength="200" autocomplete="off" placeholder="Short and funny, under two hours">
+      <button type="submit" class="btn" id="ask-go">Help us pick</button>
+    </div>
+    <p class="muted small">Sends this list, the scores of the people watching (no names) and what you type to Claude, an AI service run by Anthropic.</p>
+  </form>
+  <section class="aipicks" id="ask-out" hidden aria-live="polite" aria-labelledby="ask-h">
+    <div class="section"><h2 id="ask-h">Picked for tonight</h2><button type="button" class="link" id="ask-clear">Clear</button></div>
+    <p class="muted small" id="ask-note" hidden></p>
+    <ol class="list" id="ask-list"></ol>
+  </section>
+  {% endif %}
   <p class="muted small" id="explain"></p>
   <ol class="list" id="list"></ol>
   <div class="empty card" id="none" hidden><p>Nothing matches. Try another filter.</p></div>

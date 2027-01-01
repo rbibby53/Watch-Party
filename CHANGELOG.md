@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 — 2027-01-01
+
+- **Help us pick (optional).** With `ANTHROPIC_API_KEY` set, the dashboard has a box where someone says what
+  the group feels like ("short and funny, under two hours") and Claude picks up to three titles from the
+  list for the people watching, each with a one-line reason. It follows the Movies/TV and "In Plex now"
+  filters and skips titles an absent person asked the group to wait for. The ranked list is unchanged.
+- Sent to Anthropic: the listed titles, the scores of the people watching as bare numbers, and what was
+  typed. No names or account details. Without a key nothing is sent and the box isn't shown.
+- `ANTHROPIC_BASE_URL` can point at a gateway that holds the real key and a budget. `CLAUDE_MODEL`
+  (default `claude-haiku-5-5`), `CLAUDE_TIMEOUT`, `CLAUDE_DAILY_LIMIT`.
+- New dependency: the `anthropic` SDK. It brings `httpx2`, which the sign-in library then uses; the sign-in
+  tests now mock one layer lower so they cover either.
+
 ## 1.2.0 — 2026-12-27
 
 - **Admin → People shows the full name beside a nickname**, so an admin can tell who is who. The full name

@@ -45,6 +45,9 @@ Groups are read at each sign-in, and sign-in is re-checked every `REAUTH_HOURS` 
 | `BACKUP_HOUR`, `BACKUP_KEEP` | Daily SQLite backup to `/data/backups` (default 03:00, keep 14). |
 | `HOST`, `PORT` | Listen address (default `0.0.0.0:8000`); useful with host networking. |
 | `REAUTH_HOURS` | Re-check sign-in (and group membership) at least this often, on the next page load; silent while the identity provider's session lives. Default 24, `0` = never. |
+| `ANTHROPIC_API_KEY` | Optional. Turns on "Help us pick" on the dashboard, answered by Claude (see below). Empty = off, nothing is sent. |
+| `ANTHROPIC_BASE_URL` | Optional: a gateway that holds the real key and a budget; `ANTHROPIC_API_KEY` is then that gateway's token for this app. |
+| `CLAUDE_MODEL`, `CLAUDE_TIMEOUT`, `CLAUDE_DAILY_LIMIT` | Model (default `claude-haiku-5-5`), seconds to wait (45), and requests per day for the whole app (100, `0` = no limit). |
 | `DEV_MODE` | `true` skips sign-in with a name picker. Local testing only. |
 
 Data lives in `/data` (`watch-party.db` + `backups/`). The schema migrates itself on start.
@@ -63,3 +66,18 @@ Bump `VERSION`, add a section for it at the top of `CHANGELOG.md`, and merge to 
 workflow tags the image with the version (`X.Y.Z` and `X.Y`) as well as `latest`, then publishes
 the GitHub release with that changelog section. A merge that leaves `VERSION` alone only updates
 `latest`.
+
+## Help us pick (optional, uses Claude)
+
+With `ANTHROPIC_API_KEY` set, the dashboard gets a box: "Can't decide? Say what you feel like." Someone types
+"short and funny, under two hours" (or nothing) and Claude picks up to three titles from the list for the people
+chosen under "Who's watching?", each with a one-line reason. It respects the Movies/TV and "In Plex now" filters and
+leaves out titles someone who isn't watching asked the group to wait for.
+
+- The ranked list is unchanged and needs no AI. Without a key the box isn't on the page.
+- **What is sent to Anthropic:** the titles on the list (name, year, genres, runtime, overview), the scores of the
+  people watching as bare numbers, and what was typed. No names, e-mail addresses or account details.
+- Claude can only choose titles the app sent; anything else in its answer is dropped.
+- If Claude can't answer (no network, a spent budget, a refused key), people get one plain sentence and the helper
+  is skipped for 5 to 30 minutes. `CLAUDE_DAILY_LIMIT` caps requests per day.
+- A pick costs well under a cent on the default model.

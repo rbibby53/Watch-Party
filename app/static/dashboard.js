@@ -220,6 +220,41 @@
     $("who-fold").classList.toggle("is-open", open);
     renderSummary();
   });
+  // "Help us pick" (only on the page when the server has it set up): Claude chooses up to three titles for the
+  // people picked above, within the Type and "In Plex now" filters. The ranked list below is untouched.
+  function hidePicks() { const o = $("ask-out"); if (o) o.hidden = true; }
+  $("ask-clear")?.addEventListener("click", hidePicks);
+  $("ask-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("ask-go");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Thinking…";
+    try {
+      const r = await WP.api("POST", "/api/suggest", { present: [...present], media_type: type, library_only: libOnly, mood: $("ask-mood").value });
+      const cg = currentGroup();
+      const withIds = [...present].join(",") + (cg ? `&group=${cg.id}` : "");
+      const byTitle = new Map(D.titles.map((t) => [t.id, t]));
+      $("ask-note").textContent = r.note || "";
+      $("ask-note").hidden = !r.note;
+      $("ask-list").replaceChildren(...r.picks.filter((p) => byTitle.has(p.id)).map((p, i) => {
+        const t = byTitle.get(p.id);
+        return h("li", { class: "item" },
+          h("span", { class: "pos" }, String(i + 1)),
+          WP.posterLink(t),
+          h("div", {}, h("h3", {}, h("a", { href: `/t/${t.id}` }, t.title)), meta(t), h("p", { class: "why" }, p.reason), pills(t)),
+          h("div", { class: "big" }, h("div", { class: "go" }, h("a", { class: "btn", href: `/t/${t.id}?with=${withIds}`, "aria-label": `Watch ${t.title}` },
+            WP.icon("play"), "Watch"))));
+      }));
+      $("ask-out").hidden = false;
+    } catch (err) {
+      WP.toast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Help us pick";
+    }
+  });
+
   $("who-all")?.addEventListener("click", () => { present = new Set(D.members.map((m) => m.id)); save(); render(); });
   $("who-me")?.addEventListener("click", () => { present = new Set([D.me]); save(); render(); });
   render();
