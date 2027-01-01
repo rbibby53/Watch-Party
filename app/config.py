@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     seerr_public_url: str = ""  # optional: shows admins a "Request" link, e.g. https://request.example.com
     library_refresh_hours: int = 6
 
+    # Optional: "Help us pick" on the dashboard, answered by Claude (see app/claude.py for what is sent).
+    anthropic_api_key: str = ""  # empty = the feature is off and nothing is sent anywhere
+    anthropic_base_url: str = ""  # optional: a gateway that holds the real key and a budget
+    claude_model: str = "claude-haiku-5-5"
+    claude_timeout: int = 45  # seconds
+    claude_daily_limit: int = 100  # requests per day for the whole app; 0 = no limit
+
     # Backups: daily at this local hour, keep this many
     backup_hour: int = 3
     backup_keep: int = 14
@@ -38,7 +45,7 @@ class Settings(BaseSettings):
     # Local development only: bypasses SSO with a name picker.
     dev_mode: bool = False
 
-    @field_validator("base_url", "seerr_url", "seerr_public_url")
+    @field_validator("base_url", "seerr_url", "seerr_public_url", "anthropic_base_url")
     @classmethod
     def strip_slash(cls, v: str) -> str:
         return v.rstrip("/")
@@ -94,6 +101,10 @@ class Settings(BaseSettings):
     @property
     def secure_cookies(self) -> bool:
         return self.base_url.startswith("https://")
+
+    @property
+    def ai_enabled(self) -> bool:
+        return bool(self.anthropic_api_key)
 
     @property
     def seerr_enabled(self) -> bool:

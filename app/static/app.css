@@ -397,3 +397,11 @@ td.nowrap, th { white-space: nowrap; }
   .link::after, .row > a.small::after { content: ""; position: absolute; inset: -10px -6px; }
 }
 .card h3 { font-size: 1rem; margin-bottom: 0; }
+
+/* "Help us pick" (optional, dashboard): the mood box and Claude's picks above the ranked list */
+.askpick { margin: 14px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.askpick label { display: block; font-weight: 700; margin-bottom: 8px; }
+.askpick p { margin: 8px 0 0; }
+.aipicks { margin: 6px 0 18px; }
+.aipicks .item { border-color: var(--accent); }
+.item .why { margin: 4px 0 6px; }

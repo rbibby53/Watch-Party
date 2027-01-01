@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, backup, db as dbm, seerr
+from . import auth, backup, claude, db as dbm, picks, seerr
 from .auth import current_user, require_admin, verify_csrf
 from .config import get_settings
 from .db import get_db, tx
@@ -185,6 +185,13 @@ class Rate(BaseModel):
     score: int | None = Field(None, ge=1, le=10)
 
 
+class Suggest(BaseModel):
+    present: list[int] = Field(max_length=200)
+    media_type: str = Field("all", pattern="^(all|movie|tv)$")
+    library_only: bool = False
+    mood: str = Field("", max_length=200)
+
+
 class Flag(BaseModel):
     title_id: int
     flag: str | None = Field(None, pattern="^(need|skip)$")
@@ -317,6 +324,22 @@ def create_app() -> FastAPI:
                 "groups": [g for g in groups(db, {m["id"] for m in mem}) if g["members"]]}
         return page(request, db, "dashboard.html", {"data": data, "coll_count": coll_count,
                                                      "has_titles": any(t["status"] == "listed" for t in titles)})
+
+    @app.post("/api/suggest", dependencies=[Depends(verify_csrf)])
+    def suggest(body: Suggest, user=Depends(current_user), db=Depends(get_db)):
+        """'Help us pick': Claude chooses up to three listed titles for the people watching (app/picks.py)."""
+        if not s.ai_enabled:
+            raise HTTPException(404, "The pick helper isn't set up on this server.")
+        present = {m["id"] for m in members(db)} & set(body.present)
+        if not present:
+            raise HTTPException(400, "Someone has to be watching.")
+        cands = picks.candidates(db, on_dashboard(db), present, body.media_type, body.library_only)
+        if not cands:
+            raise HTTPException(400, "Nothing on the list matches. Try another filter.")
+        try:
+            return picks.pick(cands, " ".join(body.mood.split()))
+        except claude.Unavailable as e:
+            raise HTTPException(503, str(e)) from e
 
     # ------------------------------------------------------------ collecting
 
